@@ -1,8 +1,12 @@
 # Tars
 
-**Keep an eye on your PC from the Windows taskbar.** Tars shows CPU usage, memory, GPU temperature, network speeds and disk space in the free space beside your app icons. Click a reading to see its history and more detail.
+**Keep an eye on your PC from the Windows taskbar.** Tars shows CPU usage, memory, GPU temperature, network speeds and disk space beside your app icons. Click a reading to see its history and more detail.
 
 **[Download Tars 3.5.0.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.5.0.0/Tars.3.5.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.5.0.0)
+
+![Tars showing CPU, RAM, GPU, network and disk readings beside the notification area on a Windows 11 desktop](.github/windows-desktop.png)
+
+[View the full desktop](.github/windows-desktop.png) to read the live indicators at the bottom right.
 
 Tested on Windows 11 Pro Insider Preview (24H2, build 26200.5622). The minimum supported Windows version hasn’t been established.
 
