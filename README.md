@@ -1,13 +1,22 @@
 # Tars
 
-**Keep an eye on your PC from the Windows taskbar.** Tars puts CPU, memory, GPU, network and disk readings in the space beside your apps. Click a number to see what changed, then press <kbd>Esc</kbd> to get back to work.
+**See what’s slowing down your PC without leaving the window you’re working in.** Tars shows CPU, memory, graphics, network and disk readings in the free space on your Windows taskbar. Click a reading to see its history.
 
 **[Download Tars 3.4.0.1 for Windows x64](https://github.com/Spleeen/Tars/releases/download/v3.4.0.1/Tars.3.4.0.1.exe)** (unsigned preview) | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.4.0.1)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/strip-dark.png">
-  <img src=".github/strip-light.png" alt="Tars on the taskbar with CPU at 49%, RAM at 75%, GPU temperature at 48 °C, network speeds and disk usage" width="695">
-</picture>
+Five tabs into planning a weekend in Yosemite, your PC’s fans start spinning. Click **CPU**. The graph shows whether the spike lasted. Here, the CPU has been at 100% for nearly a minute.
+
+![The CPU history panel opens above the live reading while a Yosemite itinerary remains open in Sublime Text and Chrome](.github/desktop-cpu.png)
+
+## Find the app that’s using your resources
+
+Open **CPU** or **Memory** to check the busiest apps. Tars groups processes by name, so you get one row for Chrome even with several tabs open. In **Settings** > **CPU & memory**, choose whether to show the top three, five or eight apps.
+
+Press <kbd>Esc</kbd> to close the panel. The numbers stay in view while you finish your packing list.
+
+![Two Chrome windows and a trip checklist in Sublime Text with the Tars indicators along the bottom](.github/desktop.png)
+
+<sub>These views combine captures of Tars, Chrome and Sublime Text from an isolated Windows desktop. The readings reflect the whole PC, including other work running in the background. The Windows taskbar itself is omitted.</sub>
 
 ## Is that upload still running?
 
@@ -20,6 +29,15 @@ You’ve started uploading a large file and switched back to your document. Glan
 
 Click **5 min**, **15 min** or **1 hr** to look further back. The two lines share a scale, so you can compare uploads and downloads at a glance.
 
+## Get an alert only when a spike lasts
+
+Want a heads-up only when CPU usage stays high? Check **CPU load** in **Alerts**, set the threshold to **90%** and choose **15 s**. Tars sends one notification per sustained event.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/alerts-dark.png">
+  <img src=".github/alerts-light.png" alt="Alerts settings with a 90% threshold and a 15-second minimum duration, before selecting CPU load" width="660">
+</picture>
+
 ## How warm is the graphics card?
 
 Click **GPU** to check temperature, clock speed and video memory while a game or video editor is running. On this PC, the card is idle at 48 °C. Its reported slowdown threshold is 83 °C. Available readings depend on the card.
@@ -31,6 +49,11 @@ Click **GPU** to check temperature, clock speed and video memory while a game or
 
 ## Choose what stays in view
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/strip-dark.png">
+  <img src=".github/strip-light.png" alt="Tars on the taskbar with CPU at 49%, RAM at 75%, GPU temperature at 48 °C, network speeds and disk usage" width="695">
+</picture>
+
 Right-click a reading and choose **Settings** > **Indicators**. Tick the readings you want. Drag a row to move it. On the taskbar, hold <kbd>Shift</kbd> and drag to move the whole group.
 
 <picture>
@@ -38,18 +61,11 @@ Right-click a reading and choose **Settings** > **Indicators**. Tick the reading
   <img src=".github/indicators-light.png" alt="Indicators settings with CPU, memory, GPU, network and disks selected" width="660">
 </picture>
 
-## Ignore brief CPU spikes
-
-Want a heads-up only when CPU usage stays high? Check **CPU load** in **Alerts**, set the threshold to **90%** and choose **15 s**. Tars sends one notification per sustained event.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/alerts-dark.png">
-  <img src=".github/alerts-light.png" alt="Alerts settings with a 90% threshold and a 15-second minimum duration, before selecting CPU load" width="660">
-</picture>
-
 ## Get started
 
 Run the downloaded file. Tars installs for your Windows account and starts at sign-in by default. To switch from French, right-click a reading, choose **Réglages** and set **Langue** to **English**. Click **OK**.
+
+Tars follows your Windows theme. You can also choose **Light** or **Dark** under **Settings** > **General** > **Appearance**.
 
 Want to know whether to take an umbrella? Turn on **Weather** and open its panel once. When rain is likely, Tars shows the time beside the temperature. [How Tars uses your location](GUIDE.md#privacy-and-weather)
 
