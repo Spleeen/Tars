@@ -1,0 +1,40 @@
+# Tars
+
+Spot a CPU spike on your Windows taskbar and click it to see which apps are using the most CPU.
+
+**[Download Tars for Windows x64](https://github.com/Spleeen/Tars/releases/latest/download/Tars.3.4.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/latest)
+
+Version 3.4.0.0 - 01/01/2027 - Unsigned preview by Nicolas Richard
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/taskbar-dark.png">
+  <img src=".github/taskbar-light.png" alt="Tars taskbar indicators showing CPU, RAM, GPU temperature, network speeds and disk usage" width="695">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/cpu-dark.png">
+  <img src=".github/cpu-light.png" alt="The CPU panel shows a brief spike to 100%, current load and five apps ranked by CPU use" width="421">
+</picture>
+
+*English views from Tars with simulated readings. The 14 Chrome processes share one row.*
+
+## Get started
+
+Run the downloaded file. Tars installs for your Windows account and starts at sign-in. To switch from French, right-click a reading and select **Réglages** > **Langue** > **English** > **OK**.
+
+- Click any reading for details. Press Escape to return to work.
+- Drag an indicator or a panel tile to change its position. Shift-drag to move the whole group.
+- Choose which readings to keep. If space runs out, open Tars from the notification area.
+
+## Check the weather before you head out
+
+Enable Weather and open the panel to see the next likely rain, hourly temperatures and sunset. You can also put the rain forecast on the taskbar.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/weather-dark.png">
+  <img src=".github/weather-light.png" alt="Example forecast for Paris with rain at 14:00, five daily temperature ranges and a sunset curve" width="375">
+</picture>
+
+*Simulated forecast. See [weather and privacy](GUIDE.md#privacy-and-weather) for location settings and data providers.*
+
+[Installation, settings and rollback](GUIDE.md) | [Build and test](GUIDE.md#build-and-test) | [Changes](CHANGELOG.md)

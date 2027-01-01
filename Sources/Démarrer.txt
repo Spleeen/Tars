@@ -1,0 +1,39 @@
+Tars 3.4.0.0   -   01/01/2027
+
+INSTALLER
+Depuis GitHub, télécharge directement le fichier .exe de la dernière version.
+Depuis une compilation locale, suis les étapes ci-dessous.
+1. Ouvre le dossier Build à la racine du projet.
+2. Double-clique sur Tars 3.4.0.0.exe.
+3. Les mesures apparaissent dans la barre des tâches.
+
+Ce fichier suffit. Aucun outil de développement à installer.
+Après l’installation, le menu Démarrer permet de le relancer.
+
+UTILISER
+- Clique sur une mesure pour voir son détail. Échap ferme le panneau.
+- Glisse un indicateur sur un autre pour changer l’ordre.
+- Dans un panneau, saisis une tuile par n’importe quel endroit. Échap annule le déplacement.
+- Dans Réseau et Disques, sélectionne Miroir, Superposé ou Séparé.
+- Maj + glisser déplace le groupe dans la partie libre de la barre.
+- Un clic droit donne accès à toutes les mesures et aux réglages.
+- Dans un panneau, utilise l’engrenage ou Ctrl + virgule.
+- Enregistrer applique les réglages sans fermer la fenêtre. OK applique et ferme.
+- Annuler ou Échap ferme la fenêtre et abandonne les changements depuis le dernier enregistrement.
+- Si la place manque, ouvre Tars dans les icônes près de l’horloge.
+
+Les réglages suivent le thème Windows par défaut. La langue initiale est le français.
+La température du CPU dépend des capteurs accessibles sur le PC.
+Pour désinstaller Tars, ouvre Paramètres Windows > Applications > Applications installées.
+
+PROJET
+Build contient l’installateur. Sources contient le code modifiable.
+
+ENGLISH
+Open Build and double-click Tars 3.4.0.0.exe. No developer tools are needed.
+Right-click an indicator and select Réglages, then Langue > English and Save.
+Click a metric to open its panel. Drag a block over another to change the order.
+Shift + drag moves the group in the free space on the taskbar. Escape cancels.
+Save applies changes without closing Settings. OK applies and closes. Cancel or Escape discards only unsaved changes.
+When space is limited, open Tars from the notification area.
+The Sources folder contains the editable project. Build instructions are in GUIDE.md.

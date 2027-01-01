@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+<!-- Tars - Quatre colonnes de charge et seuils lumineux - 01/01/2027 - Nicolas Richard -->
+<defs>
+ <linearGradient id="frame" x1="0" y1="0" x2="0.7" y2="1">
+  <stop stop-color="#375069"/><stop offset="1" stop-color="#0b182b"/>
+ </linearGradient>
+ <linearGradient id="load" x1="0" y1="0" x2="0" y2="1">
+  <stop stop-color="#63ffbe"/><stop offset="0.56" stop-color="#14daac"/><stop offset="1" stop-color="#00b6d6"/>
+ </linearGradient>
+</defs>
+<g transform="translate(4 0)">
+ <rect y="29" width="27" height="92" rx="5" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
+ <rect x="4" y="64" width="19" height="51" rx="3" fill="url(#load)"/>
+ 
+</g>
+<g transform="translate(35 0)">
+ <rect y="7" width="27" height="114" rx="5" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
+ <rect x="4" y="25" width="19" height="90" rx="3" fill="url(#load)"/>
+ 
+</g>
+<g transform="translate(66 0)">
+ <rect y="7" width="27" height="114" rx="5" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
+ <rect x="4" y="48" width="19" height="67" rx="3" fill="url(#load)"/>
+ 
+</g>
+<g transform="translate(97 0)">
+ <rect y="29" width="27" height="92" rx="5" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
+ <rect x="4" y="78" width="19" height="37" rx="3" fill="url(#load)"/>
+ 
+</g>
+</svg>

@@ -1,0 +1,243 @@
+// Tars - Courbes, jauges et indicateurs - 01/01/2027 - Nicolas Richard
+use crate::{model::*,draw::*,strip::*,online::*};
+use windows_sys::Win32::{Foundation::SYSTEMTIME,System::SystemInformation::GetLocalTime};
+
+pub fn meter(s:&Surface,c:&Theme,x:f32,y:f32,w:f32,h:f32,v:f64,ink:u32){
+    let h=h.max(2.);s.fill(x,y,w,h,c.track,h*0.5);
+    if v>0.{let len=(w*(v.min(100.)as f32)*0.01).max(1.);s.fill(x,y,len,h,ink,h.min(len)*0.5);}
+}
+pub fn ring(s:&Surface,c:&Theme,x:f32,y:f32,r:f32,v:f64,ink:u32,caption:&str,sub:&str){
+    let weight=if r>=30.{5.}else{3.};
+    s.arc(x,y,r,weight,0.,1.,c.track);
+    if v>0.{s.arc(x,y,r,weight,0.,(v as f32*0.01).min(1.),ink);}
+    let w=2.*r-5.;
+    if sub.is_empty(){
+        s.label(caption,x-w/2.,y-10.,w,20.,c.ink,if r>24.{13.}else{11.},Center,true);
+    }else{
+        s.label(caption,x-w/2.,y-16.,w,20.,c.ink,if r>31.{16.}else{13.},Center,true);
+        s.label(sub,x-w/2.,y+2.,w,16.,c.muted,10.5,Center,true);
+    }
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Plot {Module(usize),Drive(usize),Io(usize)}
+impl Plot{
+    pub fn channels(self,item:&Point)->(f32,f32){
+        match self{
+            Plot::Module(id)=>item.stats[id],
+            Plot::Drive(i)|Plot::Io(i)=>{
+                let Some(&(_,busy,r,w))=item.disks.iter().find(|d|d.0==i)else{return(-1.,-1.)};
+                if matches!(self,Plot::Drive(_)){(busy,-1.)}else{(r,w)}
+            }
+        }
+    }
+    fn duplex(self)->bool{matches!(self,Plot::Module(NET)|Plot::Io(_))}
+}
+// Preserve narrow peaks when several observations fall on the same display pixel.
+// The reverse traversal skips all samples older than the chosen interval.
+// Avant la première fenêtre complète, la courbe part du bord gauche.
+pub fn plot_end(h:&History,seconds:u64)->u64{
+    let start=h.front().map_or(0,|p|p.ms);
+    let last=h.back().map_or(0,|p|p.ms);
+    last.max(start.saturating_add(seconds.max(1)*1000))
+}
+fn series(h:&History,plot:Plot,seconds:u64,n:usize)->Vec<(usize,f32,f32)>{
+    let end=plot_end(h,seconds);
+    let duration=seconds.max(1)*1000;
+    let mut pts:Vec<(usize,f32,f32)>=Vec::with_capacity(n.min(h.len())+1);
+    for item in h.iter().rev(){
+        let ago=end.saturating_sub(item.ms);
+        if ago>duration{break;}
+        let col=n-((ago*n as u64+duration/2)/duration)as usize;
+        let (a,b)=plot.channels(item);
+        if a<0.&&b<0.{continue;}
+        if let Some(last)=pts.last_mut().filter(|v|v.0==col){last.1=last.1.max(a);last.2=last.2.max(b);}
+        else{pts.push((col,a,b));}
+    }
+    pts.reverse();pts
+}
+pub fn plot(s:&Surface,c:&Theme,h:&History,plot:Plot,seconds:u64,x:f32,y:f32,w:f32,height:f32,mini:bool,style:i32){
+    if height<5.||w<5.{return;}
+    let n=(s.scale*(w-2.)).round().max(2.)as usize;
+    let pts=series(h,plot,seconds,n);
+    let duplex=plot.duplex();
+    let mut ceiling=100f32;
+    if duplex{
+        ceiling=pts.iter().map(|&(_,a,b)|a.max(b)).fold(1024.,f32::max)*1.04;
+    }else if matches!(plot,Plot::Module(SENSOR)){ceiling=120.;}
+    let work=if duplex&&style!=1{(height-4.)*0.5}else{height-4.};
+    let base=y+2.+work;
+    let primary=if mini&&matches!(plot,Plot::Module(CPU))||!duplex&&c.colors{c.green}else{c.blue};
+    if !mini{
+        for tick in [0.,0.5,1.]{s.fill(x,y+2.+(height-4.)*tick,w,1./s.scale,c.line,0.);}
+    }else if duplex&&style!=1{s.opacity(x,base,w,1./s.scale,c.ink,0.,0.35);}
+    if pts.is_empty(){return}
+    let mut points=Vec::with_capacity(pts.len());
+    let weight=if mini{1.45}else{2.};
+    s.clip(x-1.,y-1.,w+2.,height+2.);
+    for second in [false,true]{
+        if second&&!duplex&&!matches!(plot,Plot::Module(SENSOR)){break;}
+        let bottom=base+if second&&duplex&&style==2{work}else{0.};
+        points.clear();
+        let mut high=None;
+        for &(col,a,b) in &pts{
+            let v=if second{b}else{a};if v<0.{continue;}
+            let dx=x+1.+col as f32*(w-2.)/n as f32;
+            let dy=bottom-(v/ceiling).clamp(0.,1.)*work*if second&&duplex&&style==0{-1.}else{1.};
+            if v>=100.&&!duplex{high=Some((dx,dy));}
+            points.push((dx,dy));
+        }
+        let line=if second{if c.dark{0xc3acff}else{0x7044bd}}else{primary};
+        let zones=if !(mini&&matches!(plot,Plot::Module(CPU)))&&!duplex&&c.colors&&!matches!(plot,Plot::Module(SENSOR)){
+            Some((bottom-0.33*work,bottom-0.70*work,c.amber,c.red))
+        }else{None};
+        s.trace(&points,bottom,line,if mini{0.20}else{0.115},weight,zones);
+        if let Some((x,y))=high{
+            if zones.is_some(){s.dot(x,y,if mini{1.6}else{2.6},c.red);}
+        }
+        if !mini{if let Some(&(x,y))=points.last(){
+            let col=if zones.is_some(){c.status(((bottom-y)/work*100.)as f64)}else{line};
+            s.dot(x,y,2.4,col);
+        }}
+    }
+    s.unclip();
+}
+#[cfg(test)]
+pub fn peak(h:&History,id:Plot,seconds:u64)->f64{
+    let Some(last)=h.back()else{return -1.};
+    h.iter().rev().take_while(|r|last.ms.saturating_sub(r.ms)<=seconds*1000)
+        .map(|r|id.channels(r).0 as f64).fold(-1.,f64::max)
+}
+fn local_day(p:&Prefs)->String{
+    let mut t=SYSTEMTIME::default();unsafe{GetLocalTime(&mut t)};
+    if p.on(Language){format!("{:02}/{:02}",t.wMonth,t.wDay)}else{format!("{:02}/{:02}",t.wDay,t.wMonth)}
+}
+pub fn description(p:&Prefs,f:&Frame,online:&Online,id:usize)->String{
+    let value=match id{
+        DISK=>format!("{}  {}",if p.on(Activity){p.t("Activité","Activity")}else{p.t("Espace occupé","Space used")},f.disk_pct(p)),
+        NET=>format!("↑ {}   ↓ {}",p.speed(f.tx,true),p.speed(f.rx,true)),
+        SENSOR=>format!("CPU {}   GPU {}",p.degree(f.ct),p.degree(f.temp)),
+        POWER if f.battery<0.=>p.t("Secteur","AC power").into(),
+        CLOCK=>p.clock(true,0),
+        WEATHER=>online.weather.as_ref().map(|v|degrees(p,v.temp)).unwrap_or_default(),
+        ASTRO=>p.pct(moon()),ALL=>format!("CPU {}   RAM {}",p.pct(f.cpu),p.pct(f.mem())),
+        _=>p.pct(f.metric(id,p)),
+    };
+    format!("{}   {value}",f.title(id,p))
+}
+#[derive(Default,Copy,Clone,PartialEq,Eq)]
+pub struct Gesture{
+    pub slide:Option<i32>,pub hot:Option<usize>,pub down:Option<usize>,pub focus:Option<usize>,pub target:Option<usize>
+}
+pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&Online,state:Gesture){
+    let full=s.height as f32/s.scale;let mid=full*0.5;
+    let normal=if c.high{c.ink}else if c.dark{0xffffff}else{0x10131a};
+    let floating=state.down.filter(|_|state.slide.is_some());
+    let order=(0..l.cells.len()).filter(|i|Some(*i)!=floating).chain(floating);
+    for i in order{
+        let cell=&l.cells[i];
+        let (mut x,w,m)=(cell.x as f32,cell.w as f32,cell.id);
+        if floating==Some(i){
+            let limit=(s.width as f32/s.scale-w).max(0.);
+            x=(x+state.slide.unwrap_or(0)as f32/s.scale).clamp(0.,limit);
+            s.opacity(x,1.,w,full-2.,c.bg,5.,0.97);
+        }
+        let selected=state.down==Some(i);let target=state.target==Some(i);
+        if target||state.hot==Some(i)||selected{
+            s.opacity(x+1.,2.,w-2.,full-4.,if target{c.blue}else{normal},5.,if target{0.42}else if selected{0.17}else{0.09});
+        }
+        if target&&floating!=Some(i){
+            let edge=if state.down.is_some_and(|from|from<i){x+w-4.}else{x+1.};
+            s.fill(edge,4.,3.,full-8.,c.green,1.5);
+        }
+        if state.focus==Some(i)||target{s.stroke(x+1.,2.,w-2.,full-4.,normal,5.,1.);}
+        let text=|v:&str,xx:f32,yy:f32,ww:f32,hh:f32,color:u32,size:f32,align:Align|
+            s.legible(v,x+xx,mid+yy,ww,hh,color,size,align,c.dark);
+        let compact=full<35.;
+        let lh=if compact{14.}else{16.};
+        let digits=if compact{11.5}else{12.5};
+        match m{
+            NET if l.mode!=2=>{
+                for (j,(sign,v)) in [("↑",f.tx),("↓",f.rx)].into_iter().enumerate(){
+                    let yy=(j as f32-1.)*lh;
+                    text(sign,3.,yy,15.,lh,if j==0{c.blue}else{normal},14.,Center);
+                    text(&p.speed(v,true),18.,yy,w-22.,lh,normal,digits-0.5,Right);
+                }
+            }
+            CLOCK=>{
+                text(&p.clock(true,0),1.,-lh,w-2.,lh,normal,digits,Center);
+                text(&local_day(p),2.,0.,w-4.,lh,normal,digits-0.5,Center);
+            }
+            SENSOR if l.mode!=2=>{
+                if w<69.{
+                    text("GPU",0.,-lh,w,lh,normal,11.,Center);
+                    text(&p.degree(f.temp),0.,0.,w,lh,c.heat(f),digits,Center);
+                }else{
+                    text(&format!("CPU   {}",p.degree(f.ct)),0.,-lh,w,lh,normal,digits-1.,Center);
+                    text(&format!("GPU   {}",p.degree(f.temp)),0.,0.,w,lh,normal,digits-1.,Center);
+                }
+            }
+            WEATHER|ASTRO=>{
+                if m==WEATHER&&p.on(RainNotice)&&f.ms<online.next_weather&&!online.failed_weather{
+                    if let Some((temp,label))=online.weather.as_ref().and_then(|v|Some((v.temp,v.rain_label(p)?))){
+                        text(&degrees(p,temp),0.,-lh,w,lh,normal,digits,Center);
+                        text(&label,0.,0.,w,lh,normal,digits-1.,Center);continue;
+                    }
+                }
+                s.icon(if m==WEATHER{"\u{e706}"}else{"\u{e708}"},x,mid-lh,w,lh,normal,13.);
+                let value=if m==WEATHER{online.weather.as_ref().map(|v|degrees(p,v.temp)).unwrap_or_else(||p.t("Météo","Weather").into())}
+                    else{p.small_pct(moon())};
+                text(&value,0.,0.,w,lh,normal,if w<60.{10.5}else{digits-0.5},Center);
+            }
+            POWER if f.battery<0.=>{
+                s.icon("\u{e945}",x,mid-lh,w,lh,normal,14.);
+                text("AC",0.,0.,w,lh,normal,digits-1.,Center);
+            }
+            _=>{
+                let id=if m==ALL{CPU}else{m};
+                let v=f.metric(id,p);let color=if c.high{normal}else if id==CPU{c.green}
+                    else if c.colors&&v>33.{c.status(v)}else if c.colors&&v>=0.{c.blue}else{normal};
+                if l.mode==2{plot(s,c,h,Plot::Module(id),60,x+5.,mid-11.,w-10.,22.,true,p[GraphStyle]);continue;}
+                let name=match id{CPU=>"CPU",RAM=>"RAM",GPU=>"GPU",DISK=>if p.on(Activity){"I/O"}else{p.t("Occupé","Used")},_=>"BAT"};
+                let numbers=if w<60.{w}else{45.};
+                text(name,0.,-lh,numbers,lh,if id==CPU&&!c.high{c.green}else{normal},if id==DISK{10.}else{11.},Center);
+                if p.on(Percent)||m==ALL{text(&if id==DISK{f.disk_pct(p)}else{p.small_pct(v)},0.,-1.,numbers,lh+1.,color,digits+0.5,Center);}
+                else if id==CPU{
+                    s.arc(x+numbers/2.,mid+7.,5.8,2.,0.,1.,c.track);
+                    if v>0.{s.arc(x+numbers/2.,mid+7.,5.8,2.,0.,v as f32/100.,c.status(v));}
+                }else{meter(s,c,x+7.,mid+5.,numbers-14.,5.,v,c.status(v));}
+                if w>numbers+12.{
+                    if matches!(m,RAM|POWER){
+                        s.stroke(x+numbers,mid-11.,10.,22.,normal,2.8,1.);
+                        let fill=(v.clamp(0.,100.)*0.18)as f32;
+                        s.fill(x+numbers+2.,mid+9.-fill,6.,fill,c.status(v),1.);
+                    }else{
+                        let temp=m==GPU&&p.on(BarTemp)&&w>110.;
+                        let graph=w-numbers-if temp{49.}else{6.};
+                        plot(s,c,h,Plot::Module(id),60,x+numbers,mid-11.,graph,22.,true,p[GraphStyle]);
+                        if temp{text(&p.degree(f.temp),w-47.,-10.,45.,20.,c.heat(f),11.5,Center);}
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn advancing_clock(){
+        let mut f=Frame::default();let p=Prefs::default();let mut h=History::new();
+        let columns=|h:&History|series(h,Plot::Module(CPU),60,240).last().unwrap().0;
+        f.raw.cpu=20.;f.ms=500;record(&mut h,&f,&p);assert_eq!(columns(&h),0);
+        f.ms+=1000;record(&mut h,&f,&p);assert_eq!(columns(&h),4);
+        for _ in 0..61{f.ms+=1000;record(&mut h,&f,&p);}
+        assert_eq!(columns(&h),240);assert_eq!(plot_end(&h,60),f.ms);
+    }
+    #[test]fn keeps_peaks(){
+        let mut f=Frame::default();let p=Prefs::default();let mut h=History::new();
+        for i in 0..400{f.ms=i*1000;f.raw.cpu=if i==341{100.}else{40.};record(&mut h,&f,&p);}
+        let pts=series(&h,Plot::Module(CPU),60,10);
+        assert!(pts.len()<=11);assert!(pts.iter().any(|pt|pt.1==100.));
+        assert_eq!(peak(&h,Plot::Module(CPU),30),40.);assert_eq!(peak(&h,Plot::Module(CPU),60),100.);
+    }
+}
