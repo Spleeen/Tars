@@ -62,6 +62,17 @@ pub fn verify()->bool{
                             d.width==w&&d.height==h&&controls_ok(d)
                         });
                         if !ok||ctrl(h,ITEMS)!=list{report("resize changed controls");return false;}
+                        unsafe{
+                            let mut a=RECT::default();let mut b=RECT::default();
+                            wnd(list,LVM_GETITEMRECT,0,&mut a as *mut _ as isize);
+                            wnd(list,LVM_GETITEMRECT,2,&mut b as *mut _ as isize);
+                            let point=|r:RECT|((r.top+r.bottom)/2*65536+px(53,dpi))as isize;
+                            wnd(list,WM_LBUTTONDOWN,1,point(a));
+                            wnd(list,WM_MOUSEMOVE,1,point(b));
+                            if !REORDER.with(|r|r.get()==Some((0,2))){report("missing insert marker");return false;}
+                            wnd(list,WM_CANCELMODE,0,0);
+                            if !GetCapture().is_null()||REORDER.with(|r|r.get().is_some()){return false;}
+                        }
                         wnd(h,DROP_ROW,0,2);
                         if !change(|d|d.draft.order[2]==CPU){report("drag failed");return false;}
                         wnd(h,DROP_ROW,2,0);
@@ -112,7 +123,19 @@ pub fn verify()->bool{
             command(h,RULE_FIRST as usize);
             command(h,RULE_REMOVE as usize);
             if !change(|d|!d.draft.rules[1].valid()&&d.draft.rules[0].level==77&&d.draft.on(AlertCpu)){return false;}
+            wnd(h,DROP_RULE,RULE_FIRST as usize,BIN as isize);
+            if change(|d|d.draft.rules.iter().any(|r|r.valid())||d.draft.on(AlertCpu)){return false;}
             refresh(8,NAV);
+            for city in ["Paris","Tokyo","Oslo","Lisbonne","Vienne"]{
+                unsafe{SetWindowTextW(ctrl(h,CITY_EDIT),wide(city).as_ptr());}
+                command(h,CITY_ADD as usize);
+            }
+            if !change(controls_ok)||!ctrl(h,CITY_EDIT).is_null(){return false;}
+            command(h,(CITY_FIRST+1)as usize);
+            wnd(h,DROP_CITY,1,0);
+            if !change(|d|d.draft.city()==Some("Tokyo")&&d.draft[CityIndex]==1){return false;}
+            command(h,CITY_REMOVE as usize);
+            if !change(|d|d.draft.city().is_none()&&d.draft.places().count()==4){return false;}
             let Some(manual)=change(|d|d.controls.iter().find(|c|matches!(c.kind,Kind::Check(Manual))).map(|c|c.id))else{return false;};
             for enabled in [false,true,false]{
                 wnd(ctrl(h,manual),BM_SETCHECK,enabled as usize,0);

@@ -117,7 +117,8 @@ pub fn description(p:&Prefs,f:&Frame,online:&Online,id:usize)->String{
     let value=match id{
         DISK=>format!("{}  {}",if p.on(Activity){p.t("Activité","Activity")}else{p.t("Espace occupé","Space used")},f.disk_pct(p)),
         NET=>format!("↑ {}   ↓ {}",p.speed(f.tx,true),p.speed(f.rx,true)),
-        SENSOR=>format!("CPU {}   GPU {}",p.degree(f.ct),p.degree(f.temp)),
+        SENSOR=>[(p.on(CpuTemp),f.ct,"CPU"),(p.on(GpuTemp),f.temp,"GPU")].into_iter()
+            .filter(|(on,temp,_)|*on&&*temp>0.).map(|(_,temp,chip)|format!("{chip} {}",p.degree(temp))).collect::<Vec<_>>().join("   "),
         POWER if f.battery<0.=>p.t("Secteur","AC power").into(),
         CLOCK=>p.clock(true,0),
         WEATHER=>online.weather.as_ref().map(|v|degrees(p,v.temp)).unwrap_or_default(),
@@ -165,8 +166,8 @@ fn flake(s:&Surface,x:f32,y:f32,k:f32,color:u32){
     for n in 0..6{
         let (u,v)=(n as f32*std::f32::consts::PI/3.).sin_cos();
         let pt=|a:f32,b:f32|(x+(u*a-v*b)*k,y+(v*a+u*b)*k);
-        s.segment((x,y),pt(6.6,0.),color,1.25*k);
-        for b in [-1.7,1.7]{s.segment(pt(3.55,0.),pt(5.1,b),color,1.05*k);}
+        s.segment((x,y),pt(7.7,0.),color,(1.28*k).max(1.15));
+        for b in [-2.4,2.4]{s.segment(pt(3.75,0.),pt(5.85,b),color,(1.14*k).max(1.));}
     }
 }
 pub fn weather_symbol(s:&Surface,x:f32,y:f32,code:i32,night:bool,ink:u32,accent:u32,k:f32){
@@ -174,8 +175,10 @@ pub fn weather_symbol(s:&Surface,x:f32,y:f32,code:i32,night:bool,ink:u32,accent:
     let wet=code>=51;
     let snow=matches!(code,71..=77|85|86);
     if snow{
-        if night{crescent(s,x-4.1*k,y-2.9*k,0.93*k,accent);}
-        flake(s,x+if night{3.1*k}else{0.},y+if night{2.*k}else{0.},if night{0.87*k}else{1.13*k},ink);
+        let tiny=k<1.15;
+        if night{crescent(s,x-5.8*k,y-4.2*k,0.82*k,accent);}
+        flake(s,x+if night{2.1*k}else{0.},y+if night{1.35*k}else{0.},
+            k*if night{0.87}else if tiny{1.0}else{1.12},ink);
         return;
     }
     if night||code<=2{
@@ -240,12 +243,13 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                 text(&local_day(p),2.,0.,w-4.,lh,normal,digits-0.5,Center);
             }
             SENSOR if l.mode!=2=>{
-                if w<69.{
-                    text("GPU",0.,-lh,w,lh,normal,11.,Center);
-                    text(&p.degree(f.temp),0.,0.,w,lh,c.heat(f),digits,Center);
+                if w<69.||f.ct<0.||!p.on(CpuTemp){
+                    text("Temp.",0.,-lh,w,lh,normal,11.,Center);
+                    let gpu=p.on(GpuTemp)&&f.temp>0.;
+                    text(&p.degree(if gpu{f.temp}else if p.on(CpuTemp){f.ct}else{-1.}),0.,0.,w,lh,if gpu{c.heat(f)}else{normal},digits,Center);
                 }else{
                     text(&format!("CPU   {}",p.degree(f.ct)),0.,-lh,w,lh,normal,digits-1.,Center);
-                    text(&format!("GPU   {}",p.degree(f.temp)),0.,0.,w,lh,normal,digits-1.,Center);
+                    text(&format!("GPU   {}",p.degree(if p.on(GpuTemp){f.temp}else{-1.})),0.,0.,w,lh,normal,digits-1.,Center);
                 }
             }
             WEATHER|ASTRO=>{
@@ -278,7 +282,10 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                             else if p.on(ShowUv){text(&uv_label,48.,-lh,w-50.,lh,uv_ink,11.,Right);}
                             let both=p.on(ShowWind)&&p.on(ShowUv);
                             let space=if both{w-33.}else{w-2.};
-                            text(&note,1.,0.,space,lh,normal,if note.chars().count()>13{9.5}else{10.5},Center);
+                            if v.snow_next(){
+                                flake(s,x+8.,mid+lh*0.5,0.82,normal);
+                                text(note.split_once(' ').map_or(&note,|(_,when)|when),16.,0.,space-16.,lh,normal,10.5,Center);
+                            }else{text(&note,1.,0.,space,lh,normal,if note.chars().count()>13{9.5}else{10.5},Center);}
                             if both{text(&uv_label,w-32.,0.,30.,lh,uv_ink,10.5,Right);}
                         }else{
                             let width=if detail{32.}else{w};
@@ -294,6 +301,14 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                 let value=if m==WEATHER{online.weather.as_ref().map(|v|degrees(p,v.temp)).unwrap_or_else(||p.t("Météo","Weather").into())}
                     else{p.small_pct(moon())};
                 text(&value,0.,0.,w,lh,normal,if w<60.{10.5}else{digits-0.5},Center);
+            }
+            ALL if l.cells.len()>1=>{
+                // The overview must not masquerade as a second CPU meter.
+                for (i,dx,dy) in [(0,-8.,-8.),(1,1.,-8.),(2,-8.,1.),(3,1.,1.)]{
+                    let left=x+w*0.5+dx;
+                    if i==0{s.fill(left,mid+dy,7.,7.,c.blue,1.8);}
+                    else{s.stroke(left+0.6,mid+dy+0.6,5.8,5.8,normal,1.2,1.25);}
+                }
             }
             POWER if f.battery<0.=>{
                 s.icon("\u{e945}",x,mid-lh,w,lh,normal,14.);

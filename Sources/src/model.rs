@@ -2,7 +2,7 @@
 use std::{collections::VecDeque,path::PathBuf,ptr::null_mut,ops::{Index,IndexMut}};
 use windows_sys::Win32::{System::Registry::*,Foundation::*,System::SystemInformation::*};
 use super::wide;
-pub const VERSION:&str="3.9.0.0";
+pub const VERSION:&str="3.10.0.0";
 pub const CPU:usize=0;pub const RAM:usize=1;pub const GPU:usize=2;
 pub const NET:usize=3;pub const DISK:usize=4;pub const SENSOR:usize=5;
 pub const POWER:usize=6;pub const CLOCK:usize=7;pub const WEATHER:usize=8;
@@ -155,6 +155,24 @@ impl Prefs{
     pub fn cities_text(&self)->&str{std::str::from_utf8(&self.cities).unwrap_or("").trim_end_matches('\0')}
     pub fn places(&self)->impl Iterator<Item=&str>{self.cities_text().split(';').map(str::trim).filter(|s|!s.is_empty()).take(5)}
     pub fn city(&self)->Option<&str>{self.places().nth((self[CityIndex]as usize).checked_sub(1)?)}
+    pub fn change_city(&mut self,from:usize,to:Option<usize>)->bool{
+        let mut places:Vec<_>=self.places().map(str::to_owned).collect();
+        if from>=places.len()||to.is_some_and(|i|i>=places.len()){return false;}
+        let active=self.city().map(str::to_owned);
+        let item=places.remove(from);
+        if let Some(i)=to{places.insert(i,item);}
+        self.set_cities(&places.join(";"));
+        self[CityIndex]=places.iter().position(|v|Some(v)==active.as_ref()).map_or(0,|i|i as i32+1);
+        true
+    }
+    pub fn add_city(&mut self,name:&str)->bool{
+        let name=name.trim();
+        if name.is_empty()||name.contains(';')||self.places().count()>=5||self.places().any(|s|s.to_lowercase()==name.to_lowercase()){return false;}
+        let mut cities=self.cities_text().trim_matches(';').to_owned();
+        if !cities.is_empty(){cities.push(';');}cities.push_str(name);
+        if cities.len()>=255{return false;}
+        self.set_cities(&cities);true
+    }
     pub fn set_cities(&mut self,txt:&str){
         self.cities.fill(0);let mut n=txt.len().min(255);while !txt.is_char_boundary(n){n-=1;}
         self.cities[..n].copy_from_slice(&txt.as_bytes()[..n]);
@@ -334,6 +352,12 @@ mod tests{
         f.raw.disks[2]=1000.;f.raw.free[2]=4.;f.activity[2]=4.;
         assert_eq!(f.disk_pct(&p),">99%");f.raw.free[2]=0.;assert_eq!(f.disk_pct(&p),"100%");
         p[Activity]=1;assert_eq!(f.disk_pct(&p),"4%");p[Excluded]=4;assert_eq!(f.disk_pct(&p),"—");
+    }
+    #[test]fn favorites_keep_selection(){
+        let mut p=Prefs::default();assert!(p.add_city("  Lyon "));assert!(p.add_city("Tokyo"));
+        p[CityIndex]=2;assert!(!p.add_city("lyon"));assert!(!p.add_city("Lille;Caen"));
+        assert!(p.change_city(0,Some(1)));assert_eq!(p.city(),Some("Tokyo"));
+        assert!(p.change_city(0,None));assert_eq!(p[CityIndex],0);
     }
     #[test]fn move_tiles(){let code=move_gpu(0,0,2);assert_eq!(gpu_order(code),[1,2,0,3,4]);assert_eq!(gpu_order(move_gpu(code,0,1)),gpu_order(0));}
     #[test]fn upgrade(){let mut p=Prefs::default();p[Cores]=1;p[Offset]=125;p[Visible]|=1<<CLOCK;p.order.swap(0,3);

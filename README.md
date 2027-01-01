@@ -1,95 +1,176 @@
 # Tars
 
-**[Download Tars 3.9.0.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.9.0.0/Tars.3.9.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.9.0.0)
+**[Download Tars 3.10.0.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.10.0.0/Tars.3.10.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.10.0.0)
 
-Your PC slows down during a download. Click **I/O** on the Windows taskbar to see whether the drive is busy, how much space is left and how fast data is moving.
+When your PC slows down, click **CPU** on the Windows taskbar. See how long the spike lasted and how much time went to apps and Windows.
 
-![Disk activity, transfer rates and free space above the live Windows taskbar](.github/live-disk.png)
+![CPU usage above the live Windows taskbar](.github/live-cpu.png)
 
 ## Get started
 
 Run the downloaded file. Tars installs for your Windows account and starts at sign-in by default. To switch from French, right-click a reading, choose **Réglages** and set **Langue** to **English**. Click **OK**.
 
-Click any reading to open its panel. Choose a time range from one minute to an hour. Press <kbd>Esc</kbd> to close it.
+Click any reading to open its panel. For usage charts, choose a time range from one minute to an hour. Press <kbd>Esc</kbd> to close it.
 
 Tars was tested on Windows 11 Pro Insider Preview (24H2, build 26200.5622). The minimum supported Windows version hasn’t been established.
 
-## See what changed
+## From left to right on the taskbar
 
-Choose **Combined** in **Settings** > **Indicators** to keep several readings behind one taskbar button. Click a row to open its panel.
+### GPU
 
-![CPU, memory, GPU, network and disk readings in one panel](.github/live-combined.png)
+Check graphics load, video memory and the temperature at which the card starts to slow down.
+
+![GPU panel above its taskbar indicator](.github/live-gpu.png)
+
+### Memory
+
+Compare private process memory, other usage and available RAM. Related processes can be grouped by application.
+
+![Memory panel above its taskbar indicator](.github/live-memory.png)
+
+### Network
+
+Compare upload and download on the same scale. The panel also shows gateway latency and transfer totals.
+
+![Network panel above its taskbar indicator](.github/live-network.png)
+
+### Disk
+
+Check free space, drive activity and read and write speeds. The volume name is obscured here for privacy.
+
+![Disk panel above its taskbar indicator](.github/live-disk.png)
+
+### Sensors
+
+**Temp.** shows a sensor reading. On this PC it is the temperature of the same graphics card shown in **GPU**.
+
+![Sensors panel above its taskbar indicator](.github/live-sensors.png)
+
+### Power
+
+Compare measured CPU and GPU power draw. Readings depend on the hardware and drivers.
+
+![Power panel above its taskbar indicator](.github/live-power.png)
+
+### Weather
+
+Check the next likely rain or snow, wind gusts and hourly temperatures. The UV forecast has its own tile.
+
+![Weather panel above its taskbar indicator](.github/live-weather.png)
+
+### Combined
+
+Pick what goes into a single taskbar indicator. Select the four squares, then click a row to open the corresponding panel.
+
+![Combined panel above its taskbar indicator](.github/live-combined.png)
+
+### Astronomy
+
+Track the moon phase and civil twilight. The solar and UV curves move past the current time at the center.
+
+![Astronomy panel above its taskbar indicator](.github/live-astronomy.png)
+
+## Set up an alert
+
+Drag a preset into the list or select **+** and choose a threshold and duration. Drag a rule to the line where you want it, or drop it in the removal area. Select **Save**, then **Test** to try a Windows notification.
+
+A CPU, memory or GPU alert can identify the busiest app at that moment. Tars supports up to 12 separate rules.
+
+![Saved memory and CPU alerts, preset rules and the drop area for removing a rule](.github/live-rules.png)
+
+## Choose what you see
+
+Drag indicators to reorder them. Hold <kbd>Shift</kbd> and drag to move the group. In a panel, use the pencil to remove tiles and the curved arrow to restore them. The gear opens the corresponding settings.
 
 <details>
-<summary>Check processor load and available memory</summary>
+<summary>Arrange the indicators</summary>
 
-Compare time spent in applications and Windows with **CPU**. Open **Memory** to compare private process memory, other usage and available RAM in one bar. You can also show the busiest apps, with related processes grouped by name.
-
-![Processor load and time spent in applications and Windows](.github/live-cpu.png)
-![Private process memory, other usage and available RAM](.github/live-memory.png)
+![Arrange the indicators](.github/live-indicators.png)
 
 </details>
 
 <details>
-<summary>Compare upload and download speeds</summary>
+<summary>Remove an alert with a drag</summary>
 
-**Network** overlays both directions on one chart by default. Check the gateway ping and the totals for the current interface below it.
-
-![Upload and download activity, gateway latency and totals](.github/live-network.png)
+![Remove an alert with a drag](.github/live-drag-alert.png)
 
 </details>
 
 <details>
-<summary>Check video memory, temperatures and power draw</summary>
+<summary>Find your position or add a favorite city</summary>
 
-**GPU** shows how much video memory is in use and how close the card is to its slowdown temperature.
+Select **My location** to use Windows location, or type a city and select **+**. Drag favorites to reorder them. Coordinates are hidden in this screenshot. [Privacy and weather](GUIDE.md#privacy-and-weather)
 
-![Graphics memory, clocks, fan and temperature](.github/live-gpu.png)
-
-Use **Sensors** for clocks and temperatures, then **Power** for CPU and GPU wattage. Readings depend on the hardware and drivers.
-
-![Available temperature, clock and fan sensors](.github/live-sensors.png)
-![Measured CPU and GPU power draw](.github/live-power.png)
+![Find your position or add a favorite city](.github/live-locations.png)
 
 </details>
-
-## Get an alert when a problem lasts
-
-Open **Settings** > **Alerts**. Drag a preset into the list, or select **+**, choose a threshold and duration, then click **Add**. New rules appear at the top. Drag to reorder them and click **Save**. Choose **Test** to send a Windows notification.
-
-You can keep up to 12 independent rules. Each rule sends a single notification and resets when the condition clears. A load alert can name the app using the most CPU, memory or GPU at that moment.
-
-![A saved CPU rule with three draggable presets and the plus button](.github/live-rules.png)
-
-## Check for rain, snow or strong gusts
-
-![Hourly weather, rainfall, solar events and the UV forecast](.github/live-weather.png)
-
-Enable **Weather** and open its panel. Tars can use Windows location, fixed coordinates or up to five favorite cities. The taskbar shows the next likely rain or snow beside the temperature. A triangle marks gusts from 60 km/h. [How Tars uses your location](GUIDE.md#privacy-and-weather)
 
 <details>
-<summary>Look up sunset and the phase of the moon</summary>
+<summary>Choose CPU details</summary>
 
-Open **Astronomy** to track the moon phase and civil twilight. The solar path and UV forecast move together, with the current time at the center.
-
-![The moon phase and a rolling 24-hour view of sunlight and UV](.github/live-astronomy.png)
+![Choose CPU details](.github/live-cpu-options.png)
 
 </details>
 
-## Choose what stays in view
+<details>
+<summary>Choose GPU readings</summary>
 
-Drag an indicator to reorder it. Hold <kbd>Shift</kbd> and drag to move the whole group. Inside a panel, drag tiles to rearrange them. Use the pencil to remove a tile or the curved arrow to restore hidden tiles. The gear opens settings for that panel.
+![Choose GPU readings](.github/live-gpu-options.png)
 
-Tars follows the Windows taskbar theme by default. You can also select **Light** or **Dark** under **Settings** > **General** > **Appearance**.
+</details>
 
-[Installation and settings](GUIDE.md) | [Build and test](GUIDE.md#build-and-test) | [Changes](CHANGELOG.md)
+<details>
+<summary>Group applications in Memory</summary>
+
+![Group applications in Memory](.github/live-memory-options.png)
+
+</details>
+
+<details>
+<summary>Choose an adapter and chart style</summary>
+
+![Choose an adapter and chart style](.github/live-network-options.png)
+
+</details>
+
+<details>
+<summary>Select drives and activity charts</summary>
+
+Drive labels are obscured for privacy.
+
+![Select drives and activity charts](.github/live-disk-options.png)
+
+</details>
+
+<details>
+<summary>Choose temperature and clock sensors</summary>
+
+![Choose temperature and clock sensors](.github/live-sensor-options.png)
+
+</details>
+
+<details>
+<summary>Build a combined panel</summary>
+
+![Build a combined panel](.github/live-combined-options.png)
+
+</details>
+
+<details>
+<summary>Select the appearance and update interval</summary>
+
+![Select the appearance and update interval](.github/live-general.png)
+
+</details>
 
 <details>
 <summary>About Tars for Windows</summary>
 
-![The four-part Tars icon, version, technology and design credits](.github/live-about.png)
+![About Tars for Windows](.github/live-about.png)
 
 </details>
+
+[Installation and settings](GUIDE.md) | [Build and test](GUIDE.md#build-and-test) | [Changes](CHANGELOG.md)
 
 ## License
 

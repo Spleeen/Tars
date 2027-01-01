@@ -62,7 +62,7 @@ pub struct Interaction{
 enum Block {
     Chart(usize),Cores,Summary,Load,Applications,Memory,Thermal,Extras,VRam,Data(Option<usize>),
     Adapter,Address,Totals,Disk(usize),Busy(usize),Info(&'static str),Sensor,Energy,Watts,
-    Time,Calendar,Forecast,Hours,Days,Sky,Light,Shortcut(usize)
+    Time,Calendar,Forecast,Hours,Days,Sky,Light,Ultraviolet,Shortcut(usize)
 }
 pub struct Plan{pub height:i32,blocks:Vec<(Block,i32,i32)>}
 fn available_cores(f:&Frame)->usize{
@@ -78,7 +78,7 @@ impl Block{
             Thermal|Summary|Address|Days=>2,
             Extras|Load|Totals|Light=>3,
             Applications if menu==DISK=>78,
-            Applications=>4,
+            Applications|Ultraviolet=>4,
             Disk(i)=>3*i,Busy(i)=>3*i+1,Data(Some(i))=>3*i+2,
             Shortcut(m)=>m,Info(_)=>return None,
         })
@@ -155,7 +155,8 @@ impl Plan{
                     if id==WEATHER{add(Forecast,168);if !data.hours.is_empty(){add(Hours,92);}
                         if !data.days.is_empty(){add(Days,36+34*data.days.len().saturating_sub(1).min(5)as i32);}
                     }
-                    add(Light,244);
+                    if !data.solar.is_empty(){add(Light,150);}
+                    if !data.uv_curve.is_empty(){add(Ultraviolet,100);}
                 }else{add(Info(if !p.on(Location){p.t("Localisation désactivée","Location disabled")}else if online.blocked{p.t("Activer la localisation Windows  →","Enable Windows location  →")}else if online.no_position{p.t("Position indisponible. Choisir une ville  →","Location unavailable. Choose a city  →")}else if online.failed_weather{p.t("Prévisions indisponibles","Forecast unavailable")}else{p.t("Recherche des prévisions…","Fetching forecast…")}),50);}
             }
             ALL=>{

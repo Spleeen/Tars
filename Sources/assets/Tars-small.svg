@@ -1,18 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
-<!-- Tars - Quatre modules articulés, viseur et signal de charge - 01/01/2027 - Nicolas Richard -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+<!-- Tars - Quatre montants en titane et viseur lumineux pour les petites tailles - 01/01/2027 - Nicolas Richard -->
 <defs>
- <linearGradient id="titanium" x1="0" y1="0" x2="0.5" y2="1">
-  <stop stop-color="#f2f6f7"/><stop offset=".23" stop-color="#b1bcc3"/><stop offset=".65" stop-color="#73818b"/><stop offset="1" stop-color="#344354"/>
- </linearGradient>
- <linearGradient id="edge">
-  <stop stop-color="#899ba8"/><stop offset=".24" stop-color="#425161"/><stop offset="1" stop-color="#172638"/>
+ <linearGradient id="t" x2="0" y2="1">
+ <stop stop-color="#f8ffff"/><stop offset=".58" stop-color="#b1c6d6"/><stop offset="1" stop-color="#65849a"/>
  </linearGradient>
 </defs>
-<rect x="10" y="30" width="25" height="90" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M30 32v86h4V32Z" fill="url(#edge)"/>
-<rect x="37" y="6" width="25" height="109" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M57 8v105h4V8Z" fill="url(#edge)"/>
-<rect x="64" y="6" width="25" height="109" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M84 8v105h4V8Z" fill="url(#edge)"/>
-<rect x="91" y="16" width="25" height="88" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M111 18v84h4V18Z" fill="url(#edge)"/>
-<rect x="36" y="24" width="52" height="22" rx="2" fill="#121d28"/>
-<path d="M39 36 H49 L55 29 L62 42 L69 33 L74 36 H84" fill="none" stroke="#44ffd4" stroke-linejoin="round" stroke-width="6"/>
-
+<path d="M1 7h7V1h16v3h7v24h-7v3H8v-2H1Z" fill="#10202d" stroke="#10202d" stroke-width="1.6" stroke-linejoin="round"/>
+<path fill="url(#t)" d="M2 8h5v20H2zM9 2h6v4H9zM17 2h6v4h-6zM9 14h6v16H9zM17 14h6v16h-6zM25 5h5v21h-5z"/>
+<path d="M9 10h14" stroke="#46ffcb" stroke-width="3"/>
+<path d="M11 10h4" stroke="#ecfffc" stroke-width="3"/>
 </svg>

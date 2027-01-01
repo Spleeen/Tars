@@ -93,7 +93,7 @@ impl Panel<'_>{
         let night=|t:&str|v.is_night(t);
         match b{
             Block::Forecast=>{
-                let name=if v.city.is_empty(){p.name(WEATHER)}else{v.city.as_str()};
+                let name=if !v.city.is_empty(){v.city.as_str()}else if self.online.position(p).is_some(){p.t("Ma position","My location")}else{p.name(WEATHER)};
                 s.label(name,20.,y+9.,w-40.,28.,c.ink,18.,Left,true);
                 icon(w+5.,y+23.,v.code,night(at));
                 s.label(&degrees(p,v.temp),18.,y+34.,w*0.42,63.,c.ink,45.,Left,false);
@@ -109,8 +109,8 @@ impl Panel<'_>{
                 let strong=v.gust>=60.;
                 let wind=if v.gust>v.wind{format!("{} {:.0} km/h    {} {:.0} km/h",p.t("Vent","Wind"),v.wind,p.t("Rafales","Gusts"),v.gust)}else{format!("{} {:.0} km/h",p.t("Vent","Wind"),v.wind)};
                 let dx=if strong{gust_marker(s,26.,y+145.,c.amber);16.}else{0.};
-                s.label(&wind,20.+dx,y+133.,w-55.-dx,24.,if strong{c.amber}else{c.muted},12.,Left,true);
-                if v.uv_now>=0.{s.label(&format!("UV {:.0}",v.uv_now),20.+w-54.,y+133.,54.,24.,uv_color(c,v.uv_now,c.ink),13.,Right,true);}
+                s.label(&wind,20.+dx,y+133.,w-dx,24.,if strong{c.amber}else{c.muted},12.,Left,true);
+
             }
             Block::Hours=>{
                 let ww=w/6.;let mut col=0;
@@ -161,7 +161,7 @@ impl Panel<'_>{
                 };
                 let dusk=c.secondary();let sun=c.amber;
                 let x=|m:i32|20.+w*0.5+(m-now)as f32*w/1440.;
-                let horizon=y+78.;
+                let horizon=y+86.;
                 let altitude=|m:i32|{
                     let (_,r,set)=v.solar.iter().find(|q|q.0==m.div_euclid(1440)).copied().unwrap_or((0,a,b));
                     let m=m.rem_euclid(1440)as f32;
@@ -169,7 +169,7 @@ impl Panel<'_>{
                     let k=std::f32::consts::PI/720.;
                     let base=(half*k).cos();
                     let height=((m-noon)*k).cos()-base;
-                    horizon-32.*height/(if height>0.{1.-base}else{1.+base}).max(0.35)
+                    horizon-27.*height/(if height>0.{1.-base}else{1.+base}).max(0.35)
                 };
                 let dawn=p.t("Aube","Dawn");let rise=p.t("Lever","Sunrise");
                 let set=p.t("Coucher","Sunset");let evening=p.t("Crépuscule","Dusk");
@@ -189,11 +189,7 @@ impl Panel<'_>{
                 s.label(at,20.,y+7.,w,24.,c.ink,14.,Center,true);
                 s.label("24 h",20.,y+7.,w,24.,c.muted,12.,Right,false);
                 s.fill(20.,horizon,w,1.,c.track,0.);
-                for i in -2..=2{
-                    let cx=x(now+360*i);
-                    s.fill(cx,horizon-2.,1.,5.,c.muted,0.);
-                }
-                s.fill(x(now)-0.5,y+35.,1.,82.,c.track,0.);
+
                 // Split at the actual horizon crossings. No vertical offset between markers and curve.
                 let mut times:Vec<i32>=((now-720)..=(now+720)).step_by(12).collect();
                 times.extend(events.iter().map(|e|e.0));times.sort_unstable();times.dedup();
@@ -208,24 +204,41 @@ impl Panel<'_>{
                         pts.clear();pts.push(point);
                     }
                 }
-                let count=events.len().max(1)as f32;
-                for (i,(m,name,color)) in events.iter().enumerate(){
-                    let (u,v)=(x(*m),altitude(*m));
-                    s.dot(u,v,3.8,c.card);s.dot(u,v,2.7,*color);
-                    let col=20.+w*i as f32/count;
-                    s.label(name,col,y+118.,w/count,17.,*color,11.5,Center,false);
-                    s.label(&solar_clock(*m),col,y+135.,w/count,19.,c.ink,13.,Center,true);
+                // Place each caption beside its own crossing, on the clear side of the arc.
+                for above in [true,false]{
+                    let row:Vec<_>=events.iter().filter(|(_,name,_)|matches!(name.as_str(),n if n==rise||n==set)==above).collect();
+                    let mut edge=20.;
+                    for (i,&(ref m,ref name,ref color)) in row.iter().enumerate(){
+                        let (u,v)=(x(*m),altitude(*m));
+                        let left=name==rise||name==evening;
+                        let width=if above{60.}else{72.};
+                        let lim=20.+w-width*(row.len()-i)as f32;
+                        let col=(u-if left{width*0.68}else{width*0.32}).max(edge).min(lim);
+                        edge=col+width;
+                        let top=if above{horizon-46.}else{horizon+17.};
+                        // Solid background only under the text where the curve might intersect.
+                        let base=mix(c.card,*color,4);
+                        s.fill(col,top,width,33.,base,5.);
+                        s.label(name,col,top,width,16.,*color,11.5,Center,true);
+                        s.label(&solar_clock(*m),col,top+15.,width,17.,c.ink,12.5,Center,true);
+                        s.dot(u,v,4.,c.card);s.dot(u,v,2.9,*color);
+                    }
                 }
                 s.dot(x(now),altitude(now),6.,c.card);
                 s.dot(x(now),altitude(now),4.4,if altitude(now)<horizon{sun}else{dusk});
-                if v.uv_curve.is_empty(){return;}
+            }
+            Block::Ultraviolet=>{
+                let Some(t)=clock_minute(at)else{return};
+                let now=if clock_minute(v.at.get(11..16).unwrap_or("")).is_some_and(|last|last-t>720){t+1440}else{t};
+                let x=|m:i32|20.+w*0.5+(m-now)as f32*w/1440.;
+                s.label(at,20.,y+8.,w,23.,c.ink,13.,Center,true);
                 let peak=v.uv_curve.iter().filter(|(m,_)|(*m-now).abs()<=720).map(|p|p.1).fold(0.,f32::max);
-                let uv_y=|value:f32|y+230.-32.*value/peak.max(3.);
+                let uv_y=|value:f32|y+86.-46.*value/peak.max(3.);
                 let title=if v.uv_now>=0.{format!("{}  {:.0}",p.t("Indice UV","UV index"),v.uv_now)}else{"UV".into()};
-                s.label(&title,20.,y+163.,w,23.,uv_color(c,v.uv_now,c.ink),14.,Left,true);
-                s.label(&format!("Max  {peak:.0}"),20.,y+163.,w,23.,uv_color(c,peak as f64,c.muted),12.,Right,true);
-                s.fill(x(now)-0.5,y+190.,1.,42.,c.track,0.);
-                s.clip(20.,y+189.,w,49.);
+                s.label(&title,20.,y+8.,w,23.,uv_color(c,v.uv_now,c.ink),14.,Left,true);
+                s.label(&format!("Max  {peak:.0}"),20.,y+8.,w,23.,uv_color(c,peak as f64,c.muted),12.,Right,true);
+                s.fill(x(now)-0.5,y+36.,1.,52.,c.track,0.);
+                s.clip(20.,y+30.,w,66.);
                 let mut here=None;
                 for pair in v.uv_curve.windows(2){
                     let ((m,u),(n,v))=(pair[0],pair[1]);
@@ -237,7 +250,7 @@ impl Panel<'_>{
                         if m<now{line.push((x(now),cy));}
                         here=Some(cy);
                     }
-                    line.push((x(n),uv_y(v)));s.trace(&line,y+230.,ink,0.14,2.,None);
+                    line.push((x(n),uv_y(v)));s.trace(&line,y+86.,ink,0.14,2.,None);
                 }
                 if let Some(cy)=here{s.dot(x(now),cy,5.,c.card);s.dot(x(now),cy,3.5,c.ink);}
                 s.unclip();

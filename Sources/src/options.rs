@@ -23,14 +23,14 @@ impl Dialog{
             }
             1=>{
                 self.combo(t("Présentation","Taskbar style"),Mode,&[t("Chiffres et courbes","Numbers and charts"),"Compact",t("Courbes","Charts"),t("Combiné","Combined")],&[]);
-                self.list(true,184);
+                self.list(true,234);
                 self.button(t("Monter","Move up"),UP,212,self.y,96);
                 self.button(t("Descendre","Move down"),DOWN,316,self.y,110);
                 self.button(t("Ancrer à droite","Dock right"),RESTORE,self.width-186,self.y,162);
                 self.y+=42;
                 self.check(t("Afficher les pourcentages","Show percentages"),Percent);
-                self.hint(t("Glisse une ligne pour changer l’ordre.\r\nMaj + glisser déplace le groupe dans la barre.",
-                    "Drag indicators over each other to reorder them. Shift + drag moves the group."),2);
+                self.hint(t("Glisse pour réordonner. Maj + glisser déplace le groupe.",
+                    "Drag to reorder. Shift + drag moves the group."),1);
             }
             2=>{
                 self.check(t("Moyennes sur 1, 5 et 15 min","1, 5 and 15 minute averages"),LoadAvg);
@@ -98,6 +98,9 @@ impl Dialog{
                             for(i,&rule)in presets.take(6-n){self.alert_row(rule,RULE_PRESET+i as i32,true);}
                         }
                     }
+                    if n>0{
+                        self.add("Static",t("Déposer ici pour retirer","Drop here to remove"),Kind::DropZone,BIN,212,self.height-104,self.inner(),36,SS_OWNERDRAW);
+                    }
                     return;
                 }
                 self.y=(self.height-if p[RuleMetric]==5{158}else{202})/2;
@@ -123,16 +126,33 @@ impl Dialog{
             }
             8=>{
                 self.check(t("Activer la météo et les éphémérides","Enable weather and solar times"),Location);
-                self.check(t("Pluie et neige dans la barre","Rain and snow on the taskbar"),RainNotice);
-                self.check(t("Fixer les coordonnées","Use fixed coordinates"),Manual);
+                let dw=self.inner()-424;
+                for (idx,key,title,x,width) in [(0,RainNotice,t("Pluie et neige","Rain and snow"),208,167),(1,ShowWind,t("Vent et rafales","Wind and gusts"),375,168),(2,ShowUv,"UV",543,90)]{
+                    let b=self.add("Button",title,Kind::Check(key),0,x+dw*idx/3,self.y,width+dw/3,30,WS_TABSTOP|BS_AUTOCHECKBOX as u32);
+                    wnd(b,BM_SETCHECK,p.on(key)as usize,0);
+                }
+                self.y+=38;
+                let b=self.add("Button",t("Fixer les coordonnées","Use fixed coordinates"),Kind::Check(Manual),0,208,self.y,221,34,WS_TABSTOP|BS_AUTOCHECKBOX as u32);
+                wnd(b,BM_SETCHECK,p.on(Manual)as usize,0);
+                self.button("",LOCATION_LINK,434,self.y,self.inner()-222);
+                self.y+=40;
                 self.coordinates();
-                self.place_field(t("Villes favorites","Favorite cities"),p.cities_text(),Kind::Cities,180);
-                self.hint(t("Jusqu’à 5 villes séparées par un point-virgule.","Up to 5 cities separated by semicolons."),1);
-                self.check(t("Vent et rafales dans la barre","Wind and gusts on the taskbar"),ShowWind);
-                self.check(t("Indice UV dans la barre","UV index on the taskbar"),ShowUv);
-                self.hint(t("Prévisions Open-Meteo.","Forecast by Open-Meteo."),1);
-                self.button(t("Activer la localisation Windows  →","Enable Windows location  →"),LOCATION_LINK,212,self.y,304);
+                self.label(t("Villes favorites","Favorite cities"),212,self.y,138,34,Kind::Heading);
+                if p.places().count()<5{
+                    let input=self.city_input.clone();
+                    let b=self.add("Edit",&input,Kind::Cities,CITY_EDIT,357,self.y+7,self.inner()-198,20,WS_TABSTOP|ES_AUTOHSCROLL as u32);
+                    theme(b,self.paint.c.dark);wnd(b,EM_SETLIMITTEXT,64,0);
+                    self.button(t("Ajouter la ville","Add city"),CITY_ADD,self.width-58,self.y,34);
+                }
+                self.y+=41;
+                for (i,name) in p.places().enumerate(){
+                    self.add("Button",name,Kind::City,CITY_FIRST+i as i32,212,self.y,self.inner()-38,32,WS_TABSTOP|BS_OWNERDRAW as u32);
+                    self.add("Button",t("Retirer la ville","Remove city"),Kind::Button,CITY_REMOVE+i as i32,self.width-56,self.y,32,32,WS_TABSTOP|BS_OWNERDRAW as u32);
+                    self.y+=36;
+                }
+                self.label(t("Prévisions Open-Meteo","Forecast by Open-Meteo"),212,self.height-91,self.inner(),23,Kind::Hint);
                 self.weather_fields();
+                if !self.testing&&crate::online::automatic(&p)&&self.position.is_none()&&!self.located{post(self.hwnd,LOCATE,0,0);}
             }
             MEMORY_PAGE=>{
                 self.heading(t("Mémoire vive","Memory"));

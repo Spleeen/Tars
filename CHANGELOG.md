@@ -1,5 +1,13 @@
 # Release notes
 
+## 3.10.0.0 - 01/01/2027
+
+- Move indicators, alert rules and favorite cities with a live preview and an insertion line. Drag a saved rule to the removal area to take it off the list.
+- Check your Windows location from Weather & sky. Add cities with **+** and switch between them without losing the selected city when you reorder the list.
+- Read sunrise and sunset above the solar curve, dawn and dusk below it. Move or hide the UV forecast independently.
+- Spot upcoming snow on the taskbar. The compact temperature indicator now reads **Temp.** to distinguish it from GPU load. A four-square icon opens Combined without repeating the CPU reading.
+- Match dropdown borders to the selected accent and simplify the small Windows icon.
+
 ## 3.9.0.0 - 01/01/2027
 
 - Follow the next sunrise, sunset and civil twilight on a moving solar curve. The hourly UV forecast shares its centered time axis.

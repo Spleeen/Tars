@@ -139,10 +139,26 @@ fn place(ms:u64,city:String,lat:f64,lon:f64)->Option<Place>{
     if !(-90.0..=90.0).contains(&lat)||!(-180.0..=180.0).contains(&lon){return None;}
     Some(Place{city,lat:format!("{lat:.1}"),lon:format!("{lon:.1}"),expires:ms+43200000})
 }
+// The permission request starts on the foreground thread. Wait off the UI thread.
+pub fn locate_for_weather(p:&Prefs)->Option<std::sync::mpsc::Receiver<Option<[i32;2]>>>{
+    let permission=consent(&Online::default(),p,0)?;
+    let (tx,rx)=std::sync::mpsc::channel();
+    let prefs=*p;
+    std::thread::Builder::new().name("Tars location".into()).spawn(move||{
+        use windows_sys::Win32::System::Com::*;
+        let initialized=unsafe{CoInitializeEx(null_mut(),COINIT_MULTITHREADED as u32)}>=0;
+        let result=if initialized&&permission(){
+            Online{place:windows_place(0),..Default::default()}.position(&prefs)
+        }else{None};
+        if initialized{unsafe{CoUninitialize();}}
+        let _=tx.send(result);
+    }).ok()?;
+    Some(rx)
+}
 fn windows_place(ms:u64)->Option<Place>{
     use windows::{Devices::Geolocation::Geolocator,Foundation::TimeSpan};
     let geo=Geolocator::new().ok()?;
-    let pos=geo.GetGeopositionAsyncWithAgeAndTimeout(TimeSpan{Duration:9000000000},TimeSpan{Duration:120000000}).ok()?.join().ok()?.Coordinate().ok()?;
+    let pos=geo.GetGeopositionAsyncWithAgeAndTimeout(TimeSpan{Duration:3000000000},TimeSpan{Duration:180000000}).ok()?.join().ok()?.Coordinate().ok()?;
     place(ms,String::new(),pos.Latitude().ok()?,pos.Longitude().ok()?)
 }
 fn lookup(ms:u64,name:&str,en:bool)->Option<Place>{
@@ -186,8 +202,9 @@ impl Weather{
     pub fn is_night(&self,clock:&str)->bool{
         clock<self.sunrise.as_str()||clock>=self.sunset.as_str()
     }
+    pub fn snow_next(&self)->bool{!self.next_snow.is_empty()&&(self.next_rain.is_empty()||self.next_snow<=self.next_rain)}
     pub fn event(&self,p:&Prefs,compact:bool)->Option<String>{
-        let snow=!self.next_snow.is_empty()&&(self.next_rain.is_empty()||self.next_snow<self.next_rain);
+        let snow=self.snow_next();
         let next=if snow{&self.next_snow}else{&self.next_rain};
         let kind=if snow{p.t("Neige","Snow")}else{p.t("Pluie","Rain")};
         let day=next.get(..10)?;

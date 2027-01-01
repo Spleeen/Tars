@@ -426,7 +426,9 @@ impl App{
         let Some((id,v))=take(&self.worker.internet)else{return;};
         self.online.busy=false;
         if self.locked{return;}if self.generation!=id{self.fetch(false);return;}
-        self.online=v;self.online.expire(tick());self.set_slot(self.layout.slot);
+        self.online=v;self.online.expire(tick());
+        if let Some(position)=self.online.position(&self.prefs){settings::auto_position(Some(position));}
+        self.set_slot(self.layout.slot);
         if matches!(self.menu,WEATHER|ASTRO){self.fetch(false);}
         if !self.prefs.on(Wan)||self.prefs.on(Privacy){self.online.clear_ip();}
         if self.menu<COUNT{self.paint_popup();}
