@@ -171,9 +171,9 @@ impl Panel<'_>{
                 };
                 if b<=a{return;}
                 let (rise,set)=(p.t("Lever","Sunrise"),p.t("Coucher","Sunset"));
-                let (title,time,other,second)=if t<a{(rise,&v.sunrise,set,&v.sunset)}
-                    else if t<b{(set,&v.sunset,p.t("Lever demain","Sunrise tomorrow"),&v.tomorrow_sunrise)}
-                    else{(p.t("Lever demain","Sunrise tomorrow"),&v.tomorrow_sunrise,set,&v.sunset)};
+                let (title,time)=if t<a{(rise,&v.sunrise)}
+                    else if t<b{(set,&v.sunset)}
+                    else{(p.t("Lever demain","Sunrise tomorrow"),&v.tomorrow_sunrise)};
                 let uv=if v.uv<0.{String::new()}else{format!("UV max  {:.0}",v.uv)};
                 self.head(title,&uv);
                 s.label(time,20.,y+29.,w,35.,c.ink,26.,Left,true);
@@ -185,8 +185,13 @@ impl Panel<'_>{
                 s.fill(20.,y+95.,w,1.,c.track,0.);
                 s.trace(&pts,y+95.,c.muted,0.06,2.5,None);
                 let (x,cy)=arc(t);s.dot(x,cy,6.,c.card);s.dot(x,cy,4.6,if night(at){c.muted}else{c.amber});
-                for m in [a,b]{s.dot(arc(m).0,y+95.,3.,c.amber);}
-                s.label(&format!("{other}   {second}"),20.,y+123.,w,27.,c.ink,14.,Left,true);
+                let marks=solar_labels(arc(a).0,arc(b).0,w);
+                for ((m,name,time),cx) in [(a,rise,&v.sunrise),(b,set,&v.sunset)].into_iter().zip(marks){
+                    let x=arc(m).0;
+                    s.trace(&[(x,y+99.),(x,y+109.),(cx,y+119.)],y+119.,c.amber,0.,1.,None);
+                    s.dot(x,y+95.,3.,c.amber);
+                    s.label(&format!("{name}  {time}"),cx-52.,y+120.,104.,24.,c.ink,12.5,Center,true);
+                }
                 let span=|n:f32|format!("{} h {:02}",n as i32/60,n as i32%60);
                 s.label(&format!("{}  {}",p.t("Jour","Day"),span(b-a)),20.,y+151.,w*0.5,24.,c.muted,13.,Left,false);
                 if let Some(next)=minutes(&v.tomorrow_sunrise){
@@ -196,6 +201,15 @@ impl Panel<'_>{
             _=>{}
         }
     }
+}
+// Garder les deux repères lisibles même lorsque le jour ne dure que quelques heures.
+fn solar_labels(rise:f32,set:f32,width:f32)->[f32;2]{
+    let first=20.+52.;
+    let last=20.+width-52.;
+    let (a,b)=(rise.max(first),set.min(last));
+    if b-a>=108.{return [a,b];}
+    let mid=((rise+set)*0.5).clamp(first+54.,last-54.);
+    [mid-54.,mid+54.]
 }
 fn days_in_month(y:i32,m:i32)->i32{
     match m{2=>28+i32::from(y%4==0&&(y%100!=0||y%400==0)),4|6|9|11=>30,_=>31}
@@ -207,6 +221,13 @@ fn weekday(y:i32,m:i32,d:i32)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn solar_events_stay_on_the_chart(){
+        assert_eq!(solar_labels(120.,240.,300.),[120.,240.]);
+        for w in [276.,300.]{for (rise,set) in [(21.,33.),(160.,161.),(w,w+18.),(20.,w+20.)]{
+            let [a,b]=solar_labels(rise,set,w);
+            assert!(a>=72.&&b<=w-32.&&b-a>=108.);
+        }}
+    }
     #[test]fn dates(){assert_eq!(days_in_month(2000,2),29);assert_eq!(days_in_month(2100,2),28);assert_eq!(weekday(2026,12,28),0);}
     #[test]fn tile_drag_keeps_pointer_and_respects_bounds(){
         let mut d=Lift{src:0,start:(20.,75.),offset:63.,top:12.,active:false,dest:None};

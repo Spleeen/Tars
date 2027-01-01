@@ -1,5 +1,11 @@
 # Release notes
 
+## 3.6.1.0 - 01/01/2027
+
+- Read sunrise and sunset at the two points where the solar curve crosses the horizon in Weather and Astronomy.
+- Keep the labels apart on very short days. Both events stay inside the chart even when sunrise or sunset is close to midnight.
+- See all ten panels on a running Windows desktop with a full minute of history for the live charts.
+
 ## 3.6.0.0 - 01/01/2027
 
 - Choose a preset for CPU, memory, disk space or GPU, or create your own alert. See all saved rules together and edit one without changing the others.

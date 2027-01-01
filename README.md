@@ -1,10 +1,10 @@
 # Tars
 
-**[Download Tars 3.6.0.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.6.0.0/Tars.3.6.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.6.0.0)
+**[Download Tars 3.6.1.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.6.1.0/Tars.3.6.1.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.6.1.0)
 
 Your PC slows down during a download. Click **I/O** on the Windows taskbar to see whether the drive is busy, how much space is left and how fast data is moving.
 
-![The Disk panel above the taskbar shows 80% of the drive in use, 2% activity and separate read and write speeds](.github/live-disk.png)
+![The Disk panel above the Windows taskbar shows used space, a minute of disk activity and read and write speeds](.github/live-disk.png)
 
 ## Get started
 
@@ -25,7 +25,7 @@ Choose **Combined** in **Settings** > **Indicators** to keep several readings be
 
 Compare time spent in applications and Windows with **CPU**. Open **Memory** to see how much RAM is available. You can also show the busiest apps, with related processes grouped by name.
 
-![The light CPU panel splits a full processor load into user and system time](.github/live-cpu.png)
+![The CPU panel splits processor load into user and system time](.github/live-cpu.png)
 
 ![Memory usage, available RAM and the past minute of activity](.github/live-memory.png)
 
@@ -36,7 +36,7 @@ Compare time spent in applications and Windows with **CPU**. Open **Memory** to 
 
 **Network** overlays both directions on one chart by default. Check the gateway ping and the totals for the current interface below it.
 
-![A brief fall in upload speed with a steady download rate](.github/live-network.png)
+![Upload and download rates over the past minute, with gateway latency and traffic totals](.github/live-network.png)
 
 </details>
 
@@ -72,7 +72,7 @@ Enable **Weather** and open its panel. Tars can use Windows location, fixed coor
 <details>
 <summary>Look up sunset and the phase of the moon</summary>
 
-**Astronomy** shows the next sunrise or sunset and how much daylight to expect.
+In **Astronomy**, follow the two markers on the solar path to see when the sun rises and sets. The panel also shows the moon phase and the length of the night.
 
 ![Moon illumination, the solar path and the length of the night](.github/live-astronomy.png)
 
