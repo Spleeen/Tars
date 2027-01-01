@@ -38,3 +38,11 @@ Enable Weather and open the panel to see the next likely rain, hourly temperatur
 *Simulated forecast. See [weather and privacy](GUIDE.md#privacy-and-weather) for location settings and data providers.*
 
 [Installation, settings and rollback](GUIDE.md) | [Build and test](GUIDE.md#build-and-test) | [Changes](CHANGELOG.md)
+
+## License
+
+Tars source code, tests and build scripts are licensed under [GPL-3.0-only](LICENSE).
+
+Original documentation and artwork by Nicolas Richard are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original artwork embedded in Tars may also be used under GPL-3.0-only.
+
+Third-party code, data, trademarks and artwork remain subject to their respective terms. See the [third-party notices](THIRD-PARTY-NOTICES.txt) and [weather data credits](GUIDE.md#privacy-and-weather).
