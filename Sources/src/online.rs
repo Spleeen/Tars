@@ -28,7 +28,7 @@ fn https(host:&str,path:&str)->Option<String>{unsafe{
 #[derive(Default,Clone)]
 pub struct Weather {
     pub city:String,pub temp:f64,pub feels:f64,pub wind:f64,
-    pub uv:f64,pub sunrise:String,pub sunset:String,
+    pub gust:f64,pub uv_now:f64,pub uv:f64,pub sunrise:String,pub sunset:String,
     pub at:String,pub code:i32,pub daily_codes:Vec<i32>,pub hourly_codes:Vec<i32>,
     pub rain_hours:usize,pub next_rain:String,pub tomorrow_sunrise:String,pub days:Vec<(String,f64,f64,f64)>,pub hours:Vec<(String,f64,f64)>
 }
@@ -51,9 +51,9 @@ impl Online{
     pub fn network_changed(&mut self){
         self.clear_ip();self.place=None;self.weather=None;self.next_weather=0;self.failed_weather=false;
     }
-    // A visible rain indicator may renew an existing forecast, never the IP lookup.
+    // Refresh only an existing forecast. Never locate a device in the background.
     pub fn renew(&self,p:&Prefs,ms:u64)->bool{
-        !self.busy&&p.has(WEATHER)&&p.on(Location)&&p.on(RainNotice)&&self.weather.is_some()
+        !self.busy&&p.has(WEATHER)&&p.on(Location)&&self.weather.is_some()
             &&ms>=self.next_weather&&self.place.as_ref().is_some_and(|v|ms<v.expires)
     }
     pub fn needs(&self,p:&Prefs,f:&Frame,menu:usize)->(bool,bool){
@@ -65,16 +65,25 @@ impl Online{
 pub fn public_ip()->Option<String>{
     let s=https("api.ipify.org","/")?;s.trim().parse::<IpAddr>().ok().map(|ip|ip.to_string())
 }
-pub fn refresh(mut data:Online,ip:bool,wx:bool,ms:u64,index:u32,p:Prefs)->Online{
+pub type Consent=Box<dyn FnOnce()->bool+Send>;
+pub fn consent(data:&Online,p:&Prefs,ms:u64)->Option<Consent>{
+    if p.city().is_some()||p.on(Manual)||data.place.as_ref().is_some_and(|v|ms<v.expires){return None}
+    use windows::Devices::Geolocation::*;
+    let request=Geolocator::RequestAccessAsync().ok()?;
+    Some(Box::new(move||request.join().is_ok_and(|s|s==GeolocationAccessStatus::Allowed)))
+}
+pub fn refresh(mut data:Online,ip:bool,wx:bool,ms:u64,index:u32,p:Prefs,permission:Option<Consent>)->Online{
     if ip{
         data.address=public_ip().unwrap_or_default();data.net=index;
         data.failed_ip=data.address.is_empty();data.next_ip=ms+if data.failed_ip{120000}else{900000};
     }
     if wx{
-        if data.place.as_ref().is_none_or(|place|ms>=place.expires){data.place=if p.on(Manual){Some(Place{city:String::new(),lat:format!("{:.1}",p[Latitude]as f64/10.),lon:format!("{:.1}",p[Longitude]as f64/10.),expires:ms+43200000})}else{coarse_place(ms)};}
+        if data.place.as_ref().is_none_or(|place|ms>=place.expires){data.place=if let Some(city)=p.city(){lookup(ms,city,p.on(Language))}
+            else if p.on(Manual){place(ms,String::new(),p[Latitude]as f64/10.,p[Longitude]as f64/10.)}
+            else if permission.is_some_and(|allow|allow()){windows_place(ms)}else{None};}
         let now=data.place.as_ref().and_then(forecast);
         data.failed_weather=now.is_none();
-        if now.is_some(){data.weather=now;}
+        data.weather=now;
         data.next_weather=ms+if data.failed_weather{300000}else{1800000};
     }
     data.busy=false;data
@@ -105,18 +114,29 @@ fn number(s:&str)->Option<f64>{s.parse::<f64>().ok().filter(|n|n.is_finite()&&n.
 fn array<'a>(s:&'a str,key:&str)->Vec<&'a str>{
     member(s,key).unwrap_or("").split(',').take(192).map(|v|v.trim().trim_matches('"')).collect()
 }
-fn coarse_place(ms:u64)->Option<Place>{
-    // Only invoked on explicit Weather/Astronomy menu activation. No persisted location.
-    let geo=https("ipwho.is","/?fields=success,city,latitude,longitude")?;
-    if member(&geo,"success")?!="true"{return None}
-    let lat=number(member(&geo,"latitude")?)?;let lon=number(member(&geo,"longitude")?)?;
-    if lat.abs()>90.||lon.abs()>180.{return None;}
-    let city=member(&geo,"city").unwrap_or("").chars().filter(|c|!c.is_control()).take(72).collect::<String>();
+fn place(ms:u64,city:String,lat:f64,lon:f64)->Option<Place>{
+    if !(-90.0..=90.0).contains(&lat)||!(-180.0..=180.0).contains(&lon){return None;}
     Some(Place{city,lat:format!("{lat:.1}"),lon:format!("{lon:.1}"),expires:ms+43200000})
+}
+fn windows_place(ms:u64)->Option<Place>{
+    use windows::{Devices::Geolocation::Geolocator,Foundation::TimeSpan};
+    let geo=Geolocator::new().ok()?;
+    let pos=geo.GetGeopositionAsyncWithAgeAndTimeout(TimeSpan{Duration:9000000000},TimeSpan{Duration:120000000}).ok()?.join().ok()?.Coordinate().ok()?;
+    place(ms,String::new(),pos.Latitude().ok()?,pos.Longitude().ok()?)
+}
+fn lookup(ms:u64,name:&str,en:bool)->Option<Place>{
+    use windows::{Data::Json::JsonObject,core::HSTRING};
+    let encoded:String=name.bytes().map(|b|format!("%{b:02X}")).collect();
+    let lang=if en{"en"}else{"fr"};
+    let raw=https("geocoding-api.open-meteo.com",&format!("/v1/search?name={encoded}&count=1&language={lang}&format=json"))?;
+    let item=JsonObject::Parse(&HSTRING::from(raw)).ok()?.GetNamedArray(&HSTRING::from("results")).ok()?.GetObjectAt(0).ok()?;
+    let label=|key:&str|item.GetNamedString(&HSTRING::from(key)).ok().map(|v|v.to_string_lossy());
+    let name=format!("{}  {}",label("name")?,label("country_code").unwrap_or_default());
+    place(ms,name,item.GetNamedNumber(&HSTRING::from("latitude")).ok()?,item.GetNamedNumber(&HSTRING::from("longitude")).ok()?)
 }
 fn forecast(place:&Place)->Option<Weather>{
     let (lat,lon)=(&place.lat,&place.lon);
-    let path=format!("/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto&current=temperature_2m,apparent_temperature,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&hourly=temperature_2m,cloud_cover,weather_code,rain,showers,precipitation_probability&forecast_days=7");
+    let path=format!("/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,uv_index,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&hourly=temperature_2m,cloud_cover,weather_code,rain,showers,precipitation_probability&forecast_days=7");
     let weather=https("api.open-meteo.com",&path)?;
     parse(&weather,place.city.clone())
 }
@@ -134,7 +154,8 @@ impl Weather{
     pub fn rain_time(&self,p:&Prefs)->Option<String>{
         let next=&self.next_rain;
         let day=next.get(..10)?;
-        let hour=format!("{}{}",next.get(11..13)?,p.t(" h",":00"));
+        let h=next.get(11..13)?.parse::<u8>().ok()?;if h>23{return None;}
+        let hour=if p.on(Language){format!("{h:02}:00")}else{format!("{h} h")};
         if Some(day)==self.at.get(..10){Some(hour)}
         else{Some(format!("{} {hour}",day_short(p,next)))}
     }
@@ -150,7 +171,7 @@ fn parse(s:&str,city:String)->Option<Weather>{
     let time=|k:&str|array(d,k).first().and_then(|s|s.get(11..16)).unwrap_or("—").to_string();
     let mut v=Weather{city,at:at.into(),code:value("weather_code").unwrap_or(-1.)as i32,
         tomorrow_sunrise:array(d,"sunrise").get(1).and_then(|t|t.get(11..16)).unwrap_or("—").into(),temp:value("temperature_2m")?,feels:value("apparent_temperature")?,
-        wind:value("wind_speed_10m")?,
+        wind:value("wind_speed_10m")?,gust:value("wind_gusts_10m").unwrap_or(-1.),uv_now:value("uv_index").unwrap_or(-1.),
         uv:number(array(d,"uv_index_max").first()?).unwrap_or(-1.),
         sunrise:time("sunrise"),sunset:time("sunset"),..Default::default()};
     let lows=array(d,"temperature_2m_min");let highs=array(d,"temperature_2m_max");let probabilities=array(d,"precipitation_probability_max");
@@ -195,7 +216,7 @@ mod tests{
         let raw=r#"{"current":{"time":"2027-01-01T22:15","temperature_2m":1,"apparent_temperature":1,"precipitation":0,"cloud_cover":30,"wind_speed_10m":0,"relative_humidity_2m":67},"daily":{"time":[]},"hourly":{"time":["2027-01-01T22:00","2027-01-01T23:00","2027-01-02T00:00","2027-01-02T01:00"],"temperature_2m":[1,1,1,1],"cloud_cover":[30,50,80,100],"rain":[1,1,0,0],"showers":[0,null,0,1],"precipitation_probability":[80,10,90,65]}}"#;
         let mut v=parse(raw,"".into()).unwrap();
         let p=Prefs::default();
-        assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie sam. 01 h"));
+        assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie sam. 1 h"));
         v.next_rain="2027-01-01T23:00".into();assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie 23 h"));
         assert_eq!(day_short(&p,"2027-00-01"),"—");
     }
@@ -205,7 +226,21 @@ mod tests{
         assert!(!data.renew(&p,200));
         data.place=Some(Place{expires:400,..Default::default()});
         assert!(!data.renew(&p,199));assert!(data.renew(&p,200));assert!(!data.renew(&p,400));
-        p[RainNotice]=0;assert!(!data.renew(&p,200));
+        p[Location]=0;assert!(!data.renew(&p,200));
+    }
+    #[test]fn location_is_coarse_and_valid(){
+        let a=place(0,String::new(),42.336,-0.356).unwrap();assert_eq!((&a.lat[..],&a.lon[..]),("42.3","-0.4"));
+        assert!(place(0,String::new(),91.,0.).is_none());
+        let mut p=Prefs::default();p[Manual]=1;assert!(consent(&Online::default(),&p,0).is_none());
+        p[Manual]=0;p.set_cities("Paris");p[CityIndex]=1;assert!(consent(&Online::default(),&p,0).is_none());
+    }
+    #[test]fn forecast_smoke(){
+        if std::env::var_os("TARS_TEST_FORECAST").is_none(){return;}
+        unsafe{windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null_mut(),0);}
+        let city=lookup(0,"Paris",true).expect("city");
+        let v=forecast(&city).expect("forecast");
+        assert!(v.temp.is_finite()&&v.hours.len()>=6&&v.days.len()==7&&v.gust>=0.&&v.uv_now>=0.);
+        unsafe{windows_sys::Win32::System::Com::CoUninitialize();}
     }
     #[test]fn parse_invalid(){assert!(parse("{}",String::new()).is_none());assert_eq!(number("NaN"),None);}
 }

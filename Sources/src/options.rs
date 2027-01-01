@@ -4,19 +4,20 @@ impl Dialog{
         let p=self.draft;let t=|a,b|p.t(a,b);
         match self.page{
             0=>{
-                self.combo(t("Langue","Language"),Language,&["Français","English"],&[]);
-                self.combo(t("Apparence","Appearance"),Appearance,&[t("Suivre le système","Use system setting"),t("Clair","Light"),t("Sombre","Dark")],&[]);
-                self.combo(t("Actualisation","Update interval"),Seconds,&["1 s","2 s","5 s","10 s"],&[1,2,5,10]);
-                self.combo(t("Couleur des courbes","Chart color"),Accent,&[t("Bleu","Blue"),t("Violet","Purple"),t("Turquoise","Teal"),"Orange",t("Monochrome","Monochrome"),t("Vert","Green")],&[]);
-                self.y+=7;
-                self.check(t("Ralentir les relevés en arrière-plan","Sample less often when idle"),Adaptive);
-                self.check(t("Afficher les seuils en vert, orange et rouge","Use green, orange and red for thresholds"),Thresholds);
-                self.check(t("Infobulles et détails au survol","Tooltips and chart details on hover"),Tooltips);
-                self.check(t("Panneaux translucides","Translucent panels"),Glass);
                 let login=self.add("Button",t("Lancer à l’ouverture de session","Start at sign-in"),Kind::Login,STARTUP,208,self.y,self.inner()+4,32,WS_TABSTOP|BS_AUTOCHECKBOX as u32);
                 wnd(login,BM_SETCHECK,self.login as usize,0);
                 if !self.testing&&!install::installed(){unsafe{EnableWindow(login,0);}}
                 self.y+=44;
+                self.combo(t("Langue","Language"),Language,&["Français","English"],&[]);
+                self.combo(t("Apparence","Appearance"),Appearance,&[t("Suivre le système","Use system setting"),t("Clair","Light"),t("Sombre","Dark"),t("Suivre la barre des tâches","Match the taskbar")],&[]);
+                self.combo(t("Actualisation","Update interval"),Seconds,&["1 s","2 s","5 s","10 s"],&[1,2,5,10]);
+                self.combo(t("Couleur d’accentuation","Accent color"),Accent,&[t("Bleu","Blue"),t("Violet","Purple"),t("Turquoise","Teal"),"Orange",t("Monochrome","Monochrome"),t("Vert","Green"),t("Accent Windows","Windows accent")],&[]);
+                self.y+=7;
+                self.check(t("Ralentir les relevés en arrière-plan","Sample less often when idle"),Adaptive);
+                self.check(t("Afficher les seuils en vert, orange et rouge","Use green, orange and red for thresholds"),Thresholds);
+                self.check(t("Infobulles et détails au survol","Tooltips and chart details on hover"),Tooltips);
+
+
                 
             }
             1=>{
@@ -72,17 +73,25 @@ impl Dialog{
                     "Network drives are queried only when the Disks panel opens."),2);
             }
             6=>{
-                self.heading(t("Me prévenir en cas de dépassement","Notify me above threshold"));
-                self.check(t("Charge CPU","CPU load"),AlertCpu);
-                self.check(t("Mémoire utilisée","Memory usage"),AlertRam);
-                self.check(t("Charge GPU","GPU load"),AlertGpu);
-                self.check(t("Espace disque utilisé","Disk space used"),AlertDisk);
-                self.check(t("Perte de connexion","Lost connection"),AlertNet);
-                self.y+=10;
-                let values=vec![60,75,85,90,95,100];
-                self.choice(t("Seuil","Threshold"),Threshold,values.iter().map(|&v|p.pct(v as f64)).collect(),values);
-                self.combo(t("Durée minimale","Minimum duration"),Duration,&["5 s","10 s","15 s","30 s","1 min"],&[5,10,15,30,60]);
-                self.hint(t("Une seule alerte par dépassement prolongé.","One alert per sustained event."),2);
+                let mut rows=vec![t("Nouvelle alerte","New alert").to_string()];let mut slots=vec![0];
+                for(i,rule)in p.rules.iter().enumerate(){if rule.valid(){rows.push(rule.name(&p));slots.push((i+1)as i32);}}
+                self.choice(t("Mes alertes","My alerts"),RuleSlot,rows,slots);
+                self.y+=8;
+                self.combo(t("Mesure","Metric"),RuleMetric,&["CPU",p.name(RAM),"GPU",t("Espace disque utilisé","Disk space used"),t("Perte de connexion","Connection lost")],&[1,2,3,4,5]);
+                if p[RuleMetric]!=5{
+                    let values:Vec<_>=(1..=100).collect();
+                    self.choice(t("Seuil","Threshold"),Threshold,values.iter().map(|&v|p.pct(v as f64)).collect(),values);
+                }
+                let mut times=vec![1,3,5,10,15,20,30,45,60,120,300,600];times.push(p[Duration]);times.sort_unstable();times.dedup();
+                self.choice(t("Durée minimale","Minimum duration"),Duration,times.iter().map(|&n|if n%60==0{format!("{} min",n/60)}else{format!("{n} s")}).collect(),times);
+                self.y+=6;
+                self.button(if p[RuleSlot]==0{t("Ajouter","Add")}else{t("Modifier","Update")},RULE_SAVE,212,self.y,120);
+                if p[RuleSlot]!=0{self.button(t("Supprimer","Delete"),RULE_REMOVE,344,self.y,120);}
+                self.y+=46;
+                let active=p.rules.iter().filter(|r|r.valid()).count();
+                self.heading(&format!("{}   {active} / {MAX_RULES}",t("Alertes configurées","Configured alerts")));
+                let lines=p.rules.iter().filter(|r|r.valid()).take(3).map(|r|r.name(&p)).collect::<Vec<_>>();
+                self.hint(&if lines.is_empty(){t("Ajoute une règle, puis valide avec OK.","Add a rule, then click OK.").into()}else{lines.join("\r\n")},3);
             }
             7=>{
                 self.check(t("Température CPU","CPU temperature"),CpuTemp);
@@ -95,14 +104,19 @@ impl Dialog{
                 self.check(t("Activer la météo et les éphémérides","Enable weather and solar times"),Location);
                 self.check(t("Prochaine pluie dans la barre","Next rain on the taskbar"),RainNotice);
                 self.check(t("Fixer les coordonnées","Use fixed coordinates"),Manual);
-                for (key,label,n) in [(Latitude,t("Latitude","Latitude"),900),(Longitude,t("Longitude","Longitude"),1800)]{
-                    self.label(label,212,self.y+5,168,26,Kind::Label);
-                    let value=format!("{:.1}",p[key]as f64/10.);
-                    let edit=self.add("Edit",&if p.on(Language){value}else{value.replace('.',",")},Kind::Coordinate(key,n),0,392,self.y,self.inner()-180,30,WS_TABSTOP|WS_BORDER|ES_AUTOHSCROLL as u32);
-                    wnd(edit,EM_SETLIMITTEXT,9,0);self.y+=40;
-                }
-                self.hint(t("Sans coordonnées fixes, ipwho.is estime la ville à l’ouverture de Météo ou d’Astronomie. Open-Meteo reçoit la position arrondie au dixième de degré.","Without fixed coordinates, ipwho.is estimates your city when you open Weather or Astronomy. Open-Meteo receives coordinates rounded to one decimal place."),4);
-                self.hint(t("Sud et ouest en valeurs négatives. La position fixe reste sur ce PC entre deux ouvertures.","Use negative values for south and west. Fixed coordinates are saved on this computer."),3);
+                self.coordinates();
+                self.place_field(t("Villes favorites","Favorite cities"),p.cities_text(),Kind::Cities,180);
+                self.hint(t("Jusqu’à 5 villes séparées par un point-virgule.","Up to 5 cities separated by semicolons."),1);
+                self.check(t("Vent et rafales dans la barre","Wind and gusts on the taskbar"),ShowWind);
+                self.check(t("Indice UV dans la barre","UV index on the taskbar"),ShowUv);
+                self.hint(t("Prévisions Open-Meteo.","Forecast by Open-Meteo."),1);
+                self.weather_fields();
+            }
+            MEMORY_PAGE=>{
+                self.heading(t("Mémoire vive","Memory"));
+                self.check(t("Applications regroupées","Grouped apps"),Processes);
+                self.combo(t("Nombre d’applications","Number of apps"),ProcessCount,&["3","5","8"],&[3,5,8]);
+                self.hint(t("Ce classement est commun aux panneaux CPU, mémoire et disques.","CPU, memory and disk panels share these ranking settings."),2);
             }
             HELP=>{
                 self.heading(t("Indicateurs à réunir","Include these indicators"));
@@ -120,7 +134,7 @@ impl Dialog{
                 self.hint(t("Charge, mémoire, températures et débits dans la barre des tâches de Windows.",
                     "Load, memory, temperatures and transfer rates on the Windows taskbar."),2);
                 self.hint("Windows x64   /   Rust   /   Direct2D   /   DirectWrite",1);
-                self.hint(t("Météo — Open-Meteo   /   Ville — ipwho.is","Weather from Open-Meteo   /   City from ipwho.is"),1);
+                self.hint(t("Prévisions Open-Meteo","Forecast by Open-Meteo"),1);
                 self.y+=6;self.heading(t("Conception — Nicolas Richard","Designed by Nicolas Richard"));
                 self.button("GitHub   /   Spleeen   /   Tars",CONTACT,212,self.y,278);
             }

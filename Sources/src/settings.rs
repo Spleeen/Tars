@@ -12,7 +12,10 @@ const CONTACT:i32=106;
 const CONFIRM:i32=107;
 const PROJECT:&str="https://github.com/Spleeen/Tars";
 pub const HELP:usize=9;
-pub const ABOUT:usize=10;
+pub const MEMORY_PAGE:usize=10;
+pub const ABOUT:usize=11;
+const RULE_SAVE:i32=108;
+const RULE_REMOVE:i32=109;
 const REFRESH:u32=WM_APP+28;
 const HIT:u32=WM_APP+29;
 const FORM:u32=WM_APP+30;
@@ -23,7 +26,7 @@ const WM_LEAVE:u32=0x2a3;
 #[derive(Clone,Copy)]
 struct Bounds{x:i32,y:i32,w:i32,h:i32}
 struct Combo{key:Key,values:Vec<i32>,names:Vec<String>}
-enum Kind{Coordinate(Key,i32),Label,Hint,Nav,Title,Heading,Button,Check(Key),Login,Choice(Combo),List,Logo}
+enum Kind{Cities,Coordinate(Key,i32),Label,Hint,Nav,Title,Heading,Button,Check(Key),Login,Choice(Combo),List,Logo}
 struct Control{win:HWND,id:i32,kind:Kind,pos:Bounds}
 struct Fonts{normal:HFONT,small:HFONT,title:HFONT,bold:HFONT}
 impl Fonts{
@@ -54,8 +57,9 @@ fn change<T:Default>(f:impl FnOnce(&mut Dialog)->T)->T{
 pub fn synchronize_bar(p:Prefs){
     change(|d|{
         d.collect();
+        d.draft.hidden=p.hidden;d.saved.hidden=p.hidden;
         d.draft.tiles=p.tiles;d.saved.tiles=p.tiles;
-        for k in [Visible,GpuOrder]{if d.draft[k]==d.saved[k]{d.draft[k]=p[k];}d.saved[k]=p[k];}
+        for k in [Visible,GpuOrder,CityIndex]{if d.draft[k]==d.saved[k]{d.draft[k]=p[k];}d.saved[k]=p[k];}
         if d.draft.order==d.saved.order{d.draft.order=p.order;}
         if d.draft[Offset]==d.saved[Offset]{d.draft[Offset]=p[Offset];}
         d.saved.order=p.order;d.saved[Offset]=p[Offset];
@@ -66,10 +70,11 @@ pub fn window()->HWND{change(|d|d.hwnd)}
 fn entry(p:&Prefs,i:usize)->(&'static str,&'static str){
     match i{
         0=>("\u{e713}",p.t("Général","General")),1=>("\u{e9d9}",p.t("Indicateurs","Indicators")),
-        2=>("\u{e950}",p.t("CPU et mémoire","CPU & memory")),3=>("\u{e7f4}","GPU"),
+        2=>("\u{e950}","CPU"),3=>("\u{e7f4}","GPU"),
         4=>("\u{e839}",p.t("Réseau","Network")),5=>("\u{eda2}",p.t("Disques","Disks")),
         6=>("\u{ea8f}",p.t("Alertes","Alerts")),7=>("\u{e9d9}",p.name(SENSOR)),
         8=>("\u{e706}",p.t("Météo et ciel","Weather & sky")),HELP=>("\u{e8a9}",p.name(ALL)),
+        MEMORY_PAGE=>("\u{e950}",p.name(RAM)),
         _=>("\u{e946}",p.t("À propos","About")),
     }
 }
@@ -131,6 +136,34 @@ impl Dialog{
         wnd(b,CB_SETCURSEL,selected,0);
         self.y+=44;
     }
+    fn place_field(&mut self,label:&str,value:&str,kind:Kind,limit:usize){
+        let w=(self.inner()/2).clamp(210,280);
+        let x=212+self.inner()-w;
+        self.label(label,212,self.y,self.inner()-w-6,32,Kind::Label);
+        let edit=self.add("Edit",value,kind,0,x+6,self.y+6,w-12,20,WS_TABSTOP|ES_AUTOHSCROLL as u32|ES_CENTER as u32);
+        theme(edit,self.paint.c.dark);
+        wnd(edit,EM_SETLIMITTEXT,limit,0);
+        wnd(edit,EM_SETMARGINS,3,px(8,self.dpi)as isize*65537);
+        self.y+=37;
+    }
+    fn coordinates(&mut self){
+        for (key,label,n) in [(Latitude,"Latitude",900),(Longitude,"Longitude",1800)]{
+            let value=format!("{:.1}",self.draft[key]as f64/10.);
+            let value=if self.draft.on(Language){value}else{value.replace('.',",")};
+            self.place_field(label,&value,Kind::Coordinate(key,n),9);
+        }
+    }
+    fn weather_fields(&self){
+        let enabled=self.draft.on(Location);
+        for c in &self.controls{
+            let on=match c.kind{
+                Kind::Coordinate(..)=>enabled&&self.draft.on(Manual),
+                Kind::Cities|Kind::Check(Manual|ShowWind|ShowUv|RainNotice)=>enabled,
+                _=>continue
+            };
+            unsafe{EnableWindow(c.win,on as i32);}
+        }
+    }
     fn modules(&self)->Vec<usize>{self.draft.order.into_iter().filter(|&m|m!=CLOCK&&(self.page!=HELP||m!=ALL)).collect()}
     fn list(&mut self,modules:bool,ht:i32){
         let b=self.add("SysListView32","",Kind::List,ITEMS,212,self.y,self.inner(),ht,WS_TABSTOP|WS_VSCROLL|LVS_REPORT|LVS_NOCOLUMNHEADER|LVS_SINGLESEL|LVS_SHOWSELALWAYS|LVS_NOSORTHEADER);
@@ -160,7 +193,9 @@ impl Dialog{
         for c in &self.controls{
             match &c.kind{
                 Kind::Check(k)=>self.draft[*k]=i32::from(wnd(c.win,BM_GETCHECK,0,0)==1),
+                Kind::Cities=>{let names=text(c.win);self.draft.set_cities(&names);}
                 Kind::Coordinate(key,max)=>{
+                    if !self.draft.on(Manual)||!self.draft.on(Location){continue;}
                     let mut buf=[0u16;16];let n=unsafe{GetWindowTextW(c.win,buf.as_mut_ptr(),16)}as usize;
                     let val=String::from_utf16_lossy(&buf[..n]).trim().replace(',',".").parse::<f64>().ok();
                     self.draft[*key]=val.filter(|v|v.is_finite()&&v.abs()*10.<=*max as f64).map_or(i32::MAX,|v|(v*10.).round()as i32);
@@ -203,7 +238,7 @@ impl Dialog{
                 CONFIRM|IDOK|IDCANCEL=>{r.x+=dx;r.y+=dy;}
                 RESTORE=>r.x+=dx,
                 _ if r.x==20=>r.y+=dy,
-                _ if matches!(control.kind,Kind::Choice(_))=>{r.x+=dx-field_delta;r.w+=field_delta;}
+                _ if matches!(control.kind,Kind::Choice(_)|Kind::Coordinate(..)|Kind::Cities)=>{r.x+=dx-field_delta;r.w+=field_delta;}
                 _ if r.x==212&&r.w==old-236-field-6=>r.w+=dx-field_delta,
                 _ if r.x>=208&&r.x+r.w==old-24=>r.w+=dx,
                 _ if r.x==316&&r.w==old-348=>r.w+=dx,
@@ -231,7 +266,7 @@ impl Dialog{
         frame(hwnd,dark,false);
         unsafe{SetWindowTextW(hwnd,wide(t("Réglages de Tars","Tars Settings")).as_ptr());}
         let nav=self.add("ListBox","",Kind::Nav,NAV,10,16,166,418,WS_TABSTOP|(LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS)as u32);
-        wnd(nav,LB_SETITEMHEIGHT,0,px(37,self.dpi)as isize);
+        wnd(nav,LB_SETITEMHEIGHT,0,px(34,self.dpi)as isize);
         for j in 0..=ABOUT{wnd(nav,LB_ADDSTRING,0,wide(entry(&p,j).1).as_ptr()as isize);}
         wnd(nav,LB_SETCURSEL,self.page,0);
         self.label(entry(&p,self.page).1,212,21,self.inner(),40,Kind::Title);
@@ -297,7 +332,7 @@ unsafe extern "system" fn track_control(hwnd:HWND,msg:u32,w:usize,l:isize,id:usi
                     if to<COUNT-1{
                         let mut rect=RECT::default();wnd(hwnd,LVM_GETITEMRECT,to,&mut rect as *mut _ as isize);
                         let y=if to>from{rect.bottom-3}else{rect.top};
-                        let dc=GetDC(hwnd);let brush=CreateSolidBrush(rgb(0x10ac82));
+                        let dc=GetDC(hwnd);let brush=CreateSolidBrush(rgb(change(|d|d.paint.c.blue)));
                         FillRect(dc,&RECT{left:4,top:y,right:rect.right-4,bottom:y+3},brush);DeleteObject(brush);ReleaseDC(hwnd,dc);
                     }
                 }
@@ -324,6 +359,10 @@ impl Dialog{
         let control=self.controls.iter().find(|c|c.win==h);
         let side=control.is_some_and(|c|c.pos.x<190);
         let c=&self.paint.c;
+        if control.is_some_and(|v|matches!(v.kind,Kind::Coordinate(..)|Kind::Cities)){
+            SetTextColor(dc,rgb(if IsWindowEnabled(h)!=0{c.ink}else{c.muted}));SetBkColor(dc,rgb(c.bg));
+            return self.paint.side as isize;
+        }
         let ink=if control.is_some_and(|v|matches!(v.kind,Kind::Hint)){c.muted}else{c.ink};
         SetTextColor(dc,rgb(ink));SetBkColor(dc,rgb(if side{c.bg}else{c.card}));
         SetBkMode(dc,TRANSPARENT as i32);
@@ -331,6 +370,15 @@ impl Dialog{
     }}
     fn backdrop(&self,dc:HDC){unsafe{
         let mut r=client(self.hwnd);FillRect(dc,&r,self.paint.bg);r.right=px(186,self.dpi);FillRect(dc,&r,self.paint.side);
+        for ctrl in self.controls.iter().filter(|v|matches!(v.kind,Kind::Coordinate(..)|Kind::Cities)){
+            let pos=&ctrl.pos;let c=self.paint.c;
+            if let Ok(s)=Surface::new(px(pos.w+12,self.dpi),px(32,self.dpi),self.dpi,false){
+                let w=s.width as f32/s.scale;let focus=GetFocus()==ctrl.win;
+                s.begin(c.card);s.fill(0.,0.,w,32.,c.bg,5.);
+                s.stroke(0.,0.,w,32.,if focus{c.blue}else{c.line},5.,if focus{1.7}else{1.});
+                if s.finish(){s.blit(dc,px(pos.x-6,self.dpi),px(pos.y-6,self.dpi));}
+            }
+        }
     }}
     fn draw(&self,d:&DRAWITEMSTRUCT){
         let Some(ctrl)=self.controls.iter().find(|v|v.win==d.hwndItem)else{return;};
@@ -443,9 +491,12 @@ fn apply(h:HWND)->bool{
     let Some((mut draft,p,login,old,owner,test))=change(|d|{
         d.collect();Some((d.draft,d.saved,d.login,d.saved_login,d.owner,d.testing))
     })else{return false;};
-    if draft.on(Manual)&&(draft[Latitude].unsigned_abs()>900||draft[Longitude].unsigned_abs()>1800){
+    if draft.on(Location)&&draft.on(Manual)&&(draft[Latitude].unsigned_abs()>900||draft[Longitude].unsigned_abs()>1800){
         if !test{error(&draft,"Latitude de −90 à 90 et longitude de −180 à 180.","Latitude must be within ±90 and longitude within ±180.");}
         refresh(8,NAV);return false;
+    }
+    if draft.cities_text().split(';').filter(|s|!s.trim().is_empty()).count()>5||draft.cities_text().len()>=255{
+        if !test{error(&draft,"Garde au maximum cinq villes et raccourcis les noms.","Keep up to five cities and shorten the names.");}refresh(8,NAV);return false;
     }
     if draft[Combined]==0{if !test{error(&draft,"Choisis un indicateur pour la vue combinée.","Choose an indicator for the combined view.");}refresh(HELP,ITEMS);return false;}
     if draft[Visible]==0{
@@ -478,6 +529,25 @@ fn command(h:HWND,w:usize){
         if apply(h)&&id==CONFIRM{unsafe{DestroyWindow(h);}}
         return;
     }
+    if matches!(id,RULE_SAVE|RULE_REMOVE){
+        let ok=change(|d|{
+            d.collect();let p=&mut d.draft;
+            let chosen=(p[RuleSlot]as usize).checked_sub(1);
+            if id==RULE_REMOVE{
+                if let Some(i)=chosen{p.rules[i]=Rule::default();}
+            }else{
+                let Some(i)=chosen.or_else(||p.rules.iter().position(|v|!v.valid()))else{return false;};
+                let rule=Rule{metric:p[RuleMetric]as u8,level:if p[RuleMetric]==5{100}else{p[Threshold]as u8},seconds:p[Duration]as u16};
+                if p.rules.iter().enumerate().any(|(j,&r)|j!=i&&r==rule){return false;}
+                p.rules[i]=rule;
+            }
+            p[RuleSlot]=0;p.sync_alert_flags();d.render();true
+        });
+        if !ok{error(&change(|d|d.draft),"Alerte déjà ajoutée ou limite atteinte.","Duplicate alert or limit reached.");}
+        else{unsafe{SetFocus(ctrl(h,RULE_SAVE));}}
+        return;
+    }
+    if how==BN_CLICKED as u32&&id>500{change(|d|if d.page==8{d.collect();d.weather_fields();});unsafe{InvalidateRect(h,null(),0);}}
     if id==NAV&&how==LBN_SELCHANGE as u32{
         let page=wnd(ctrl(h,NAV),LB_GETCURSEL,0,0);
         if (0..=ABOUT as isize).contains(&page){post(h,FORM,page as usize,NAV as isize);}
@@ -497,6 +567,13 @@ fn command(h:HWND,w:usize){
     }else if how==CBN_SELCHANGE{
         let (page,changed)=change(|d|{
             let old=d.draft;d.collect();
+            if d.page==6&&(old[RuleSlot]!=d.draft[RuleSlot]||old[RuleMetric]!=d.draft[RuleMetric]){
+                if old[RuleSlot]!=d.draft[RuleSlot]&&d.draft[RuleSlot]>0{
+                    let rule=d.draft.rules[d.draft[RuleSlot]as usize-1];
+                    d.draft[RuleMetric]=rule.metric as i32;d.draft[Threshold]=rule.level as i32;d.draft[Duration]=rule.seconds as i32;
+                }
+                post(h,FORM,6,-1);return (6,false)
+            }
             (d.page,old[Appearance]!=d.draft[Appearance]||old[Language]!=d.draft[Language]||old[Accent]!=d.draft[Accent])
         });
         if changed{post(h,FORM,page,id as isize);}
@@ -514,7 +591,10 @@ unsafe extern "system" fn procedure(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
                 d.collect();move_indicator(&mut d.draft,w,l as usize);d.selected=l as usize;d.render();
             }});return 0;
         }
-        WM_COMMAND=>{command(hwnd,w);return 0;}
+        WM_COMMAND=>{
+            if matches!((w>>16)as u32,EN_SETFOCUS|EN_KILLFOCUS){InvalidateRect(hwnd,null(),0);}
+            command(hwnd,w);return 0;
+        }
         WM_DRAWITEM=>{
             if l!=0{change(|d|d.draw(&*(l as *const DRAWITEMSTRUCT)));return 1;}
         }
@@ -535,7 +615,7 @@ unsafe extern "system" fn procedure(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
             let value=change(|d|d.color(l as HWND,w as HDC));if value!=0{return value;}
         }
         WM_ERASEBKGND=>{change(|d|d.backdrop(w as HDC));return 1;}
-        WM_PRINTCLIENT=>{change(|d|d.backdrop(w as HDC));return 0;}
+        WM_PRINTCLIENT=>{change(|d|if !d.testing{d.backdrop(w as HDC);});return 0;}
         WM_PAINT=>{
             let mut ps=PAINTSTRUCT::default();let dc=BeginPaint(hwnd,&mut ps);
             change(|d|d.backdrop(dc));
@@ -557,7 +637,7 @@ unsafe extern "system" fn procedure(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
         WM_SYSCOLORCHANGE|WM_SETTINGCHANGE|WM_THEMECHANGED=>{
             if !window().is_null(){post(hwnd,REFRESH,1,0);}
         }
-        FORM=>{refresh(w,l as i32);return 0;}
+        FORM=>{if l== -1{change(|d|if d.page==6{d.render();});}else{refresh(w,l as i32);}return 0;}
         HIT=>{SetFocus(GetNextDlgTabItem(hwnd,ctrl(hwnd,NAV),0));return 0;}
         REFRESH=>{
             let r=client(hwnd);
@@ -602,7 +682,7 @@ pub fn dispatch_settings(msg:&MSG)->bool{
                 if msg.wParam==VK_ESCAPE as usize{post(h,WM_CLOSE,0,0);return true;}
                 let id=GetDlgCtrlID(focus);
                 if id==NAV{post(h,HIT,0,0);return true;}
-                if matches!(id,UP|DOWN|CONTACT|RESTORE|IDCANCEL|IDOK|CONFIRM){post(h,WM_COMMAND,id as usize,0);return true;}
+                if matches!(id,RULE_SAVE|RULE_REMOVE|UP|DOWN|CONTACT|RESTORE|IDCANCEL|IDOK|CONFIRM){post(h,WM_COMMAND,id as usize,0);return true;}
                 post(h,WM_COMMAND,CONFIRM as usize,0);return true;
             }
         }
@@ -660,7 +740,7 @@ pub fn preview(page:usize,dpi:u32,en:bool,dark:bool,wide:bool)->bool{unsafe{
         let outer=crate::strip::bounds(h);let mut origin=POINT::default();
         ClientToScreen(h,&mut origin);
         SetViewportOrgEx(dc,outer.left-origin.x,outer.top-origin.y,null_mut());
-        wnd(h,WM_PRINT,dc as usize,(PRF_CLIENT|PRF_ERASEBKGND|PRF_CHILDREN)as isize);
+        wnd(h,WM_PRINT,dc as usize,(PRF_CLIENT|PRF_CHILDREN)as isize);
         SetViewportOrgEx(dc,0,0,null_mut());
         GdiFlush();crate::checks::bitmap(&canvas)
     }else{false};

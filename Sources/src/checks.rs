@@ -95,7 +95,7 @@ pub fn fixture(en:bool,empty:bool)->(Prefs,Frame,History,Online){
         f.activity[2]=f.cpu*0.57;f.read[2]=f.rx*22.;f.write[2]=f.tx*8.;
         record(&mut h,&f,&p);
     }
-    a.weather=Some(Weather{city:"Paris".into(),temp:16.5,feels:15.8,wind:12.,uv:4.,
+    a.weather=Some(Weather{city:"Paris".into(),temp:16.5,feels:15.8,wind:12.,gust:25.,uv_now:2.,uv:4.,
         code:2,daily_codes:vec![2,3,61,1,80,3,2],hourly_codes:vec![1,2,3,3,61,61],
         at:"2026-10-01T09:45".into(),rain_hours:144,next_rain:"2026-10-01T14:00".into(),tomorrow_sunrise:"07:28".into(),
         sunrise:"07:26".into(),sunset:"19:42".into(),

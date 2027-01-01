@@ -29,7 +29,7 @@ pub fn test_tiles() -> bool {
             let dest = at(90, end as i32 - 24);
             let mut opacity = 0;
             if GetLayeredWindowAttributes(popup, null_mut(), &mut opacity, null_mut()) == 0
-                || opacity != if app.palette.high { 255 } else { 247 } { return false; }
+                || opacity != 255 { return false; }
             app.prefs[Glass] = 0;
             app.paint_popup();
             if GetLayeredWindowAttributes(popup, null_mut(), &mut opacity, null_mut()) == 0

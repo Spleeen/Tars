@@ -136,7 +136,7 @@ pub fn layout(p:&Prefs,slot:Slot)->Layout{
         }else{
             for id in p.order{if !p.has(id){continue;}
                 let w=match (mode,id){
-                    (_,WEATHER) if p.on(RainNotice)&&p.on(Location)=>114,(2,CLOCK)=>80,(2,_)=>58,(_,NET)=>82,(_,CLOCK)=>if p.on(ClockSeconds){102}else{82},
+                    (_,WEATHER) if p.on(Location)=>44+if p.on(RainNotice){72}else{0}+if p.on(ShowWind)||p.on(ShowUv){78}else{0},(2,CLOCK)=>80,(2,_)=>58,(_,NET)=>82,(_,CLOCK)=>if p.on(ClockSeconds){102}else{82},
                     (1,_)=>50,(_,CPU)=>103,(_,GPU)=>if p.on(BarTemp){132}else{92},
                     (_,RAM)=>62,(_,DISK)=>84,(_,SENSOR)=>90,(_,WEATHER|ASTRO)=>62,_=>64
                 };

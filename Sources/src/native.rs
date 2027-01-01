@@ -1,4 +1,4 @@
-// Tars - Fenêtres, ressources et intégration au shell - 29/12/2026 - Nicolas Richard
+// Tars - Fenêtres, ressources et intégration au shell - 01/01/2027 - Nicolas Richard
 use crate::{wide,model::*,install};
 use windows_sys::Win32::{Foundation::*,Graphics::{Dwm::*,Gdi::*},System::{LibraryLoader::GetModuleHandleW,Memory::*,DataExchange::*},
     UI::{Shell::*,HiDpi::*,Controls::*,WindowsAndMessaging::*,Input::KeyboardAndMouse::*}};
@@ -16,6 +16,10 @@ pub fn register(class:&str,proc:WNDPROC,flags:u32)->bool{unsafe{
     let name=wide(class);
     let c=WNDCLASSEXW{cbSize:size_of::<WNDCLASSEXW>()as u32,lpfnWndProc:proc,style:flags,hInstance:instance(),lpszClassName:name.as_ptr(),hCursor:LoadCursorW(null_mut(),IDC_ARROW),..Default::default()};
     RegisterClassExW(&c)!=0||GetLastError()==ERROR_CLASS_ALREADY_EXISTS
+}}
+pub fn plain_outline(hwnd:HWND){unsafe{
+    DwmSetWindowAttribute(hwnd,34,(&0xfffffffeu32 as *const u32).cast(),4);
+    DwmSetWindowAttribute(hwnd,33,(&1u32 as *const u32).cast(),4);
 }}
 pub fn frame(hwnd:HWND,dark:bool,small:bool){unsafe{
     let corner=if small{3u32}else{2u32};

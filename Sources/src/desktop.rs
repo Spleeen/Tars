@@ -266,7 +266,7 @@ impl App{
         if (old.left,old.top,old.right-old.left,old.bottom-old.top)!=(x,y,width,height){
             unsafe{SetWindowPos(self.popup,HWND_TOPMOST,x,y,width,height,SWP_NOACTIVATE|SWP_NOREDRAW);}
         }
-        let alpha=if self.prefs.on(Glass)&&!self.palette.high{247}else{255};
+        let alpha=255;
         let tip=(self.anchor.x-x).clamp(px(18,dpi),width-px(18,dpi));
         let shape=(width,height,tip,bottom,alpha,dpi);
         if self.outline!=Some(shape){
@@ -295,7 +295,7 @@ impl App{
         self.menu=id;self.anchor=anchor;
         let title=self.frame.title(id,&self.prefs);
         unsafe{SetWindowTextW(self.popup,wide(title).as_ptr());}
-        frame(self.popup,self.palette.dark,false);
+        frame(self.popup,self.palette.dark,false);plain_outline(self.popup);
         self.paint_popup();
         unsafe{UpdateWindow(self.popup);}
         show(self.popup,true);
@@ -370,7 +370,7 @@ impl App{
     fn data(&mut self){
         let Some((id,v))=take(&self.worker.internet)else{return;};
         self.online.busy=false;
-        if self.generation!=id||self.locked{return;}
+        if self.locked{return;}if self.generation!=id{self.fetch(false);return;}
         self.online=v;self.online.expire(tick());
         if matches!(self.menu,WEATHER|ASTRO){self.fetch(false);}
         if !self.prefs.on(Wan)||self.prefs.on(Privacy){self.online.clear_ip();}
@@ -383,7 +383,7 @@ impl App{
             self.button_pos=(0,0,0);self.action_tip.hide();self.tooltip.hide();
             if !self.gear.is_null(){unsafe{SetWindowTextW(self.gear,wide(self.prefs.t("Réglages","Settings")).as_ptr());}}
             self.generation+=1;
-            if previous[Adapter]!=self.prefs[Adapter]||!self.prefs.on(Location)||[Manual,Latitude,Longitude].iter().any(|&k|self.prefs[k]!=previous[k]){
+            if previous[Adapter]!=self.prefs[Adapter]||!self.prefs.on(Location)||previous.cities!=self.prefs.cities||[CityIndex,Manual,Latitude,Longitude].iter().any(|&k|self.prefs[k]!=previous[k]){
                 self.online.network_changed();
             }
             if self.prefs.on(Privacy)||!self.prefs.on(Wan){self.online.clear_ip();}
@@ -400,7 +400,7 @@ impl App{
         }
         self.palette=Theme::new(&self.prefs,self.prefs.dark(true));
         self.style=Theme::new(&self.prefs,system_dark(false));
-        frame(self.popup,self.palette.dark,false);
+        frame(self.popup,self.palette.dark,false);plain_outline(self.popup);
         self.paint_bar();self.paint_popup();
     }
     fn lock(&mut self,state:bool){
@@ -520,7 +520,16 @@ unsafe extern "system" fn bar_proc(h:HWND,msg:u32,w:usize,l:isize)->isize{
         OPEN=>{
             let Some((prefs,drives))=access(|a|{
                 a.close();let mut drives=Vec::new();
-                for i in 0..26{if a.frame.disks[i]>0.||a.prefs[Excluded]&(1<<i)!=0{drives.push((i,a.frame.drive(i)));}}
+                for i in 0..26{if a.frame.disks[i]>0.||a.prefs[Excluded]&(1<<i)!=0{let mut name=a.frame.drive(i);
+                    if a.frame.labels[i].is_empty(){
+                        let letter=(65+i as u8)as char;
+                        let alias=registry(APP_KEY,&format!("VolumeAlias{letter}"));
+                        let alias=String::from_utf16_lossy(&alias.chunks_exact(2).map(|s|u16::from_le_bytes([s[0],s[1]])).collect::<Vec<_>>());
+                        let label=alias.trim_matches('\0').trim();
+                        let label=if !label.is_empty(){label}else if a.prefs[Excluded]&(1<<i)!=0{a.prefs.t("Disque exclu","Excluded drive")}else{a.prefs.t("Disque local","Local disk")};
+                        name=format!("{label} ({letter}:)");
+                    }
+                    drives.push((i,name));}}
                 Some((a.prefs,drives))
             })else{return 0;};
             settings::show(h,prefs,drives,w.min(settings::ABOUT),None);return 0;

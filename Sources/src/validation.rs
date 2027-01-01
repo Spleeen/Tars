@@ -74,7 +74,7 @@ pub fn selftest()->bool{
     if version!=VERSION{report(&format!("unexpected version {version}"));return false;}
     for dark in [true,false]{for en in [false,true]{
         let(mut p,f,h,o)=fixture(en,false);
-        for accent in 0..6{
+        for accent in 0..7{
             p[Accent]=accent;let c=Theme::new(&p,dark);
             for foreground in [c.ink,c.muted,c.blue,c.red,c.green,c.amber]{
                 minimum=minimum.min(contrast(foreground,c.card));
@@ -128,7 +128,7 @@ pub fn selftest()->bool{
 mod contrast_tests{
     use super::*;
     #[test]fn readable(){
-        for dark in [true,false]{for accent in 0..5{
+        for dark in [true,false]{for accent in 0..7{
             let mut p=Prefs::default();p[Accent]=accent;let c=Theme::new(&p,dark);
             for ink in [c.ink,c.muted,c.blue,c.green,c.amber,c.red]{
                 assert!(contrast(ink,c.card)>=4.5,"ink={ink:06x} ratio={}",contrast(ink,c.card));

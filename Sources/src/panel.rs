@@ -5,12 +5,14 @@ pub const FOOT:i32=52;
 pub fn width(id:usize)->i32{if matches!(id,DISK|NET|WEATHER|CLOCK|ASTRO){340}else{316}}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Default)]
 pub enum Action{
-    #[default]None, Settings,About,Tile(usize),Quit,Manager,Network,Power,Clock,Storage,Toggle,Local,Public,
+    #[default]None, EditTiles,Remove(usize),Restore,NextCity,Settings,About,Tile(usize),Quit,Manager,Network,Power,Clock,Storage,Toggle,Local,Public,
     Configure(usize),Go(usize),Drive(usize),Span(usize),Month(i32),ResetMonth,Pin,ResetPosition,
 }
 impl Action{
     pub fn tip(self,p:&Prefs)->String{
         match self{
+            Self::EditTiles=>p.t("Modifier les tuiles","Edit tiles"),Self::Restore=>p.t("Rétablir les tuiles","Restore tiles"),
+            Self::Remove(_)=>p.t("Retirer la tuile","Remove tile"),Self::NextCity=>p.t("Ville suivante","Next location"),
             Self::None=>"",Self::Settings|Self::Configure(_)=>p.t("Réglages   Ctrl+,","Settings   Ctrl+,"),
             Self::Toggle=>p.t("Afficher ou masquer dans la barre","Show or hide on taskbar"),
             Self::About=>p.t("À propos","About"),Self::Tile(_)=>p.t("Déplacer cette tuile","Move this tile"),
@@ -53,7 +55,7 @@ impl Lift{
 }
 #[derive(Default,Clone)]
 pub struct Interaction{
-    pub lift:Option<Lift>,pub targets:Vec<((f32,f32),usize)>,pub tile:Option<usize>,pub hot:Action,pub down:Action,pub focus:Action,pub scroll:i32,pub month:i32,pub span:usize,
+    pub editing:bool,pub lift:Option<Lift>,pub targets:Vec<((f32,f32),usize)>,pub tile:Option<usize>,pub hot:Action,pub down:Action,pub focus:Action,pub scroll:i32,pub month:i32,pub span:usize,
     pub pointer:Option<(f32,f32)>,pub pinned:bool,pub copied:Action,
 }
 #[derive(Clone,Copy,PartialEq)]
@@ -150,22 +152,23 @@ impl Plan{
             WEATHER|ASTRO=>{
                 if id==ASTRO{add(Sky,130);}
                 if let Some(data)=&online.weather{
-                    if id==WEATHER{add(Forecast,144);if !data.hours.is_empty(){add(Hours,92);}
-                        if !data.days.is_empty(){add(Days,16+34*data.days.len().saturating_sub(1).min(5)as i32);}
+                    if id==WEATHER{add(Forecast,168);if !data.hours.is_empty(){add(Hours,92);}
+                        if !data.days.is_empty(){add(Days,36+34*data.days.len().saturating_sub(1).min(5)as i32);}
                     }
-                    add(Light,160);
-                }else{add(Info(if !p.on(Location){p.t("Localisation désactivée","Location disabled")}else if online.failed_weather{p.t("Prévisions indisponibles","Forecast unavailable")}else{p.t("Recherche des prévisions…","Fetching forecast…")}),50);}
+                    add(Light,188);
+                }else{add(Info(if !p.on(Location){p.t("Localisation désactivée","Location disabled")}else if online.failed_weather{p.t("Vérifiez la position ou choisissez une ville","Check location or select a city")}else{p.t("Recherche des prévisions…","Fetching forecast…")}),50);}
             }
             ALL=>{
                 for m in p.order{if m!=ALL&&p[Combined]&(1<<m)!=0{add(Shortcut(m),44);}}
             }
             _=>{}
         }
+        blocks.retain(|(b,_,_)|b.tile(id).is_none_or(|k|!p.removed(id,k)));
         if id!=ALL||(0..COUNT).any(|i|p.rank(ALL,i)!=ALL*11+i){
             blocks.sort_by_key(|(b,_,_)|b.tile(id).map(|k|p.rank(id,k)).unwrap_or(usize::MAX));
-            y=12;
-            for (_,top,height) in &mut blocks{*top=y;y+=*height+8;}
         }
+        y=12;
+            for (_,top,height) in &mut blocks{*top=y;y+=*height+8;}
         Self{height:y+FOOT-4,blocks}
     }
 }
@@ -199,7 +202,7 @@ impl<'a> Panel<'a>{
                 Block::Adapter=>Action::Network,Block::Disk(i)=>Action::Drive(i),
                 Block::Energy=>Action::Power,Block::Time=>Action::Clock,Block::Memory=>Action::Manager,
                 Block::Applications=>Action::Manager,Block::Info(_) if self.id==DISK||self.id==NET=>Action::Configure(if self.id==DISK{5}else{4}),
-                Block::Shortcut(id)=>Action::Go(id),Block::Sky=>Action::Go(WEATHER),
+                Block::Info(_) if matches!(self.id,WEATHER|ASTRO)=>Action::Configure(8),Block::Shortcut(id)=>Action::Go(id),Block::Sky=>Action::Go(WEATHER),
                 Block::Light if self.id==WEATHER=>Action::Go(ASTRO),
                 _=>Action::None,
             };
@@ -228,6 +231,13 @@ impl<'a> Panel<'a>{
                 Block::Sensor=>self.sensors(),Block::Energy=>self.energy(),Block::Watts=>self.watts(),Block::Time=>self.time(),Block::Calendar=>self.calendar(),
                 Block::Shortcut(m)=>self.shortcut(m),
                 _=>self.sky(b)
+            }
+            if self.state.editing&&!floating&&self.state.targets.len()>1{
+                if let Some(k)=id{
+                    s.dot(18.,y+9.,11.,c.selected);
+                    s.label("×",7.,y-3.,22.,22.,c.positive,17.,Center,true);
+                    self.region(6.,y-3.,25.,25.,Action::Remove(k),11.);
+                }
             }
             if floating{
                 self.hits.truncate(hit_count);
@@ -264,16 +274,19 @@ impl<'a> Panel<'a>{
         let (s,c,p)=(self.s,self.c,self.p);
         let y=self.height-FOOT as f32;
         s.fill(0.,y,self.w,FOOT as f32,c.bg,0.);
-        s.label(self.f.title(self.id,p),16.,y+5.,self.w-206.,32.,c.muted,13.,Left,true);
-        let label=if p.has(self.id){p.t("Masquer","Hide")}else{p.t("Afficher","Show")};
-        let tx=self.w-177.;
-        self.region(tx,y+5.,99.,32.,Action::Toggle,5.);
-        s.icon(if p.has(self.id){"\u{e7b3}"}else{"\u{e7f2}"},tx+2.,y+5.,23.,32.,c.ink,14.);
-        s.label(label,tx+27.,y+5.,72.,32.,c.ink,12.5,Left,true);
-        for (i,(cmd,icon)) in [(Action::Settings,"\u{e713}"),(Action::Pin,"\u{e718}")].into_iter().enumerate(){
+        s.label(self.f.title(self.id,p),16.,y+5.,self.w-228.,32.,c.muted,13.,Left,true);
+        let mut actions=[(Action::Settings,"\u{e713}"),(Action::Pin,"\u{e718}"),
+            (Action::Toggle,if p.has(self.id){"\u{e738}"}else{"\u{e710}"}),
+            (Action::EditTiles,if self.state.editing{"\u{e73e}"}else{"\u{e70f}"}),(Action::None,""),(Action::None,"")];
+        if (0..if self.id==DISK{79}else{11}).any(|k|p.removed(self.id,k)){actions[4]=(Action::Restore,"\u{e7a7}");}
+        if matches!(self.id,WEATHER|ASTRO)&&p.on(Location)&&p.places().next().is_some(){
+            actions[if actions[4].0==Action::None{4}else{5}]=(Action::NextCity,"\u{e76c}");
+        }
+        for (i,(cmd,icon)) in actions.into_iter().enumerate(){
+            if cmd==Action::None{continue;}
             let x=self.w-40.-34.*i as f32;
             self.region(x,y+5.,32.,32.,cmd,5.);
-            let selected=cmd==Action::Pin&&self.state.pinned;
+            let selected=cmd==Action::Pin&&self.state.pinned||cmd==Action::EditTiles&&self.state.editing;
             s.icon(icon,x,y+5.,32.,32.,if selected{c.blue}else{c.ink},15.);
             if selected{s.fill(x+10.,y+33.,12.,2.,c.blue,1.);}
         }
@@ -456,14 +469,14 @@ impl<'a> Panel<'a>{
     fn rates(&mut self,i:Option<usize>,h:f32){
         let(s,c,p,f,w,y)=(self.s,self.c,self.p,self.f,self.w-40.,self.y);
         let (a,b,which)=if let Some(i)=i{(f.read[i],f.write[i],Plot::Io(i))}else{(f.tx,f.rx,Plot::Module(NET))};
-        let violet=if c.dark{0xc3acff}else{0x7044bd};
+        let violet=c.secondary();
         for(j,(v,name)) in [(a,if i.is_some(){p.t("Lecture","Read")}else{"↑"}),(b,if i.is_some(){p.t("Écriture","Write")}else{"↓"})].into_iter().enumerate(){
             let x=20.+(j as f32)*w/2.;
             let color=if j==0{c.blue}else{violet};
             if i.is_some(){
-                let label=format!("{}:  {name}",(65+i.unwrap()as u8)as char);
-                s.label(&label,x,y+6.,w*0.5,18.,color,12.,Center,true);
-                s.label(&p.speed(v,false),x,y+24.,w*0.5,26.,c.ink,16.,Center,true);
+                let align=if j==0{Left}else{Right};
+                s.label(name,x,y+6.,w*0.5,18.,color,12.,align,true);
+                s.label(&p.speed(v,false),x,y+24.,w*0.5,26.,c.ink,16.,if j==0{Left}else{Right},true);
             }else{
                 let right=j==1;
                 s.label(name,if right{20.+w-22.}else{x},y+8.,22.,34.,color,20.,Center,true);
@@ -505,7 +518,7 @@ impl<'a> Panel<'a>{
     }
     fn disk(&self,i:usize){
         let(s,c,p,f,w,y)=(self.s,self.c,self.p,self.f,self.w-40.,self.y);
-        let v=f.filled(i);let name=f.drive(i);
+        let v=f.filled(i);let name=if f.labels[i].is_empty(){format!("{} ({})",p.t("Disque local","Local disk"),f.drive(i))}else{f.drive(i)};
         s.label(&name,20.,y+8.,w-74.,24.,c.ink,14.,Left,true);
         s.label(&if (99.5..100.).contains(&v){">99%".into()}else{p.pct(v)},20.+w-74.,y+8.,74.,24.,c.status(v),15.,Right,true);
         meter(s,c,20.,y+38.,w,7.,v,c.status(v));
@@ -530,7 +543,7 @@ impl<'a> Panel<'a>{
         let high=view().map(|r|r.watts[0].max(r.watts[1])).fold(1.,f32::max);
         let top=(high/10.).ceil()*10.;
         self.head(p.t("Puissance","Power draw"),&format!("{} W",p.num(top as f64,0)));
-        for (i,color) in [c.blue,if c.dark{0xc3acff}else{0x7044bd}].into_iter().enumerate(){
+        for (i,color) in [c.blue,c.secondary()].into_iter().enumerate(){
             let mut pts=Vec::new();
             for r in view(){
                 let v=r.watts[i];if v<0.{if !pts.is_empty(){s.trace(&pts,y+106.,color,0.07,1.8,None);pts.clear();}continue;}

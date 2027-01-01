@@ -1,7 +1,7 @@
 # Tars - Dépendances d’interface Windows liées à la compilation - 01/01/2027
 [package]
 name = "tars"
-version = "3.4.0+1"
+version = "3.5.0"
 edition = "2021"
 publish = false
 authors = ["Nicolas Richard"]
@@ -37,7 +37,7 @@ windows = { version = "=0.62.2", features = [
  "Win32_Graphics_Imaging","Win32_System_Com","Win32_System_Com_StructuredStorage",
  "Win32_System_Ole","Win32_System_Variant","Win32_UI_Accessibility","Win32_UI_Shell",
  "Win32_UI_WindowsAndMessaging","Win32_System_Wmi","Win32_System_Memory",
- "Foundation" ] }
+ "Devices_Geolocation","Data_Json","Foundation" ] }
 
 [profile.release]
 opt-level = 3

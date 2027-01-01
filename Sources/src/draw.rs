@@ -1,4 +1,4 @@
-// Tars - Direct2D et DirectWrite, transparence prémultipliée - 31/12/2026 - Nicolas Richard
+// Tars - Direct2D et DirectWrite, transparence prémultipliée - 01/01/2027 - Nicolas Richard
 use crate::{model::*,wide};
 use std::{cell::RefCell,collections::HashMap,ptr::{null_mut},f32::consts::TAU};
 use windows::{core::{PCWSTR,Result},Win32::{Graphics::{Direct2D::{*,Common::*},DirectWrite::*,Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM},Foundation::RECT as Bounds}};
@@ -28,6 +28,14 @@ impl Theme{
             green:pair(0x4bddab,0x006c4c),amber:pair(0xffb345,0x9e5100),red:pair(0xff7372,0xbc2030),
             selected:if p[Accent]==5{0x006548}else{pair(0x125db7,0x0064c0)},track:pair(0x494b5b,0xd2d5dc),positive:0xffffff,
             high:false,colors:p.on(Thresholds)};
+        if p[Accent]==4{
+            v.blue=v.ink;v.amber=v.ink;v.green=v.ink;v.red=v.ink;v.colors=false;
+        }else if p[Accent]==6{
+            if let Ok(bytes)=< [u8;4] >::try_from(crate::model::registry(r"Software\Microsoft\Windows\DWM","AccentColor")){
+                let raw=rgb(u32::from_le_bytes(bytes));v.blue=mix(raw,v.ink,if dark{60}else{65});
+            }
+        }
+        v.selected=v.blue;v.positive=if dark{0x10131a}else{0xffffff};
         unsafe{
             let mut hc=HIGHCONTRASTW{cbSize:std::mem::size_of::<HIGHCONTRASTW>()as u32,..Default::default()};
             if SystemParametersInfoW(SPI_GETHIGHCONTRAST,hc.cbSize,(&mut hc as *mut HIGHCONTRASTW).cast(),0)!=0&&hc.dwFlags&1!=0{
@@ -38,6 +46,7 @@ impl Theme{
         }
         v
     }
+    pub fn secondary(&self)->u32{if self.blue==self.ink{self.muted}else if self.dark{0xc3acff}else{0x7044bd}}
     pub fn status(&self,v:f64)->Color{if !self.colors{self.blue}else if v<0.{self.muted}else if v>=70.{self.red}else if v>33.{self.amber}else{self.green}}
     pub fn heat(&self,f:&Frame)->Color{
         let limit=if f.limit>0.{f.limit}else{95.};

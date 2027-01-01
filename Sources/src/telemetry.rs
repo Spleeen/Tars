@@ -79,7 +79,7 @@ unsafe fn shared_temperature(f:&mut Frame)->bool{
     false
 }
 #[derive(Default)]
-struct Counters{query:PDH_HQUERY,mask:u32,disks:[[PDH_HCOUNTER;3];26],cores:Vec<PDH_HCOUNTER>,freq:PDH_HCOUNTER,perf:PDH_HCOUNTER,watts:PDH_HCOUNTER}
+struct Counters{thermal:PDH_HCOUNTER,query:PDH_HQUERY,mask:u32,disks:[[PDH_HCOUNTER;3];26],cores:Vec<PDH_HCOUNTER>,freq:PDH_HCOUNTER,perf:PDH_HCOUNTER,watts:PDH_HCOUNTER}
 impl Drop for Counters{fn drop(&mut self){if !self.query.is_null(){unsafe{PdhCloseQuery(self.query);}}}}
 unsafe fn add(q:PDH_HQUERY,path:&str)->PDH_HCOUNTER{
     let mut h=null_mut();PdhAddEnglishCounterW(q,wide(path).as_ptr(),0,&mut h);h
@@ -90,11 +90,34 @@ unsafe fn value(h:PDH_HCOUNTER)->f64{
     if h.is_null()||PdhGetFormattedCounterValue(h,PDH_FMT_DOUBLE|PDH_FMT_NOCAP100,null_mut(),&mut n)!=0||n.CStatus>1{return -1.}
     let x=n.Anonymous.doubleValue;if x.is_finite(){x}else{-1.}
 }
+fn sensor_cpu(name:&str,kelvin:f64)->Option<f64>{
+    let leaf=name.rsplit(['.','\\']).next()?.to_ascii_uppercase();
+    let value=kelvin-273.15;
+    (matches!(leaf.as_str(),"CPU"|"CPU0"|"CPU1"|"CPUZ"|"TCPU"|"CPUT"|"CPU PACKAGE"|"CPU PACKAGE TEMPERATURE")
+        &&(1.0..=125.).contains(&value)).then_some(value)
+}
+unsafe fn named_temperature(counter:PDH_HCOUNTER)->Option<f64>{
+    let mut buffer=[0u64;512];let mut bytes=4096;let mut n=0;
+    let items=buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+    if PdhGetFormattedCounterArrayW(counter,PDH_FMT_DOUBLE|PDH_FMT_NOCAP100,&mut bytes,&mut n,items)!=0||n as usize>4096/size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>(){return None;}
+    let mut best=None::<f64>;
+    for item in std::slice::from_raw_parts(items,n as usize){
+        if item.szName.is_null()||item.FmtValue.CStatus>1{continue;}
+        let start=item.szName as usize;let base=buffer.as_ptr()as usize;
+        if start<base||start>=base+4096||start%2!=0{continue;}
+        let name=string(std::slice::from_raw_parts(item.szName,(base+4096-start)/2));
+        if let Some(v)=sensor_cpu(&name,item.FmtValue.Anonymous.doubleValue){best=Some(best.unwrap_or(v).max(v));}
+    }
+    best
+}
 impl Counters{
     unsafe fn setup(&mut self,mask:u32){
         if mask==self.mask{return;}
         *self=Self::default();self.mask=mask;
         if mask==0||PdhOpenQueryW(null(),0,&mut self.query)!=0{return;}
+        if mask&(1<<29)!=0{
+            self.thermal=add(self.query,r"\Thermal Zone Information(*)\Temperature");
+        }
         if mask&(1<<28)!=0{
             self.watts=add(self.query,r"\Energy Meter(RAPL_Package0_PKG)\Power");
         }
@@ -115,6 +138,9 @@ impl Counters{
     }
     unsafe fn collect(&mut self,f:&mut Frame,mask:u32,nominal:f64){
         self.setup(mask);if self.query.is_null()||PdhCollectQueryData(self.query)!=0{return;}
+        if mask&(1<<29)!=0&&f.ct<0.&&!self.thermal.is_null(){
+            if let Some(v)=named_temperature(self.thermal){f.ct=v;f.source="Windows";}
+        }
         if mask&(1<<27)!=0{
             f.mhz=value(self.freq);let speed=value(self.perf);if nominal>0.&&speed>0.{f.mhz=nominal*speed/100.;}
             f.core=self.cores.iter().map(|&c|value(c)).collect();
@@ -278,8 +304,8 @@ impl Collector{
         if ms>=self.probe_next&&(p.on(CpuTemp)||details||p.has(SENSOR))&&!unsafe{shared_temperature(&mut f)}{self.probe_next=ms+30000;}
         let mask=if disks&&(p.on(Speed)||p.on(Activity)||open==DISK){f.drives(p).fold(0u32,|mask,i|mask|(1<<i))}else{0};
         unsafe{
-            if p.on(Frequency)||details||open==CPU{
-                let bits=(1<<27)|(u32::from(open==CPU&&p.on(Cores))<<26)|(u32::from(open==POWER)<<28);
+            if p.on(Frequency)||details||open==CPU||p.on(CpuTemp){
+                let bits=(u32::from(p.on(CpuTemp)||details)<<29)|(1<<27)|(u32::from(open==CPU&&p.on(Cores))<<26)|(u32::from(open==POWER)<<28);
                 self.cpu.collect(&mut f,bits,self.nominal);
             }
             if mask!=0{self.disk.collect(&mut f,mask,self.nominal);}else{self.disk.setup(0);}
@@ -319,6 +345,11 @@ impl Collector{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn named_thermal_zones(){
+        assert_eq!(sensor_cpu(r"\_TZ.TZ00",313.),None);
+        assert_eq!(sensor_cpu(r"\_TZ.CPU0",318.15),Some(45.));
+        assert_eq!(sensor_cpu("GPU",330.),None);assert_eq!(sensor_cpu("CPU",0.),None);
+    }
     #[test]fn temperatures(){
         let mut b=[0u8;3208];let mut f=Frame::default();assert!(!decode_temp(&b,&mut f));
         b[1536]=2;b[1540]=1;b[1024]=100;

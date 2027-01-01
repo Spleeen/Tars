@@ -87,7 +87,7 @@ pub fn plot(s:&Surface,c:&Theme,h:&History,plot:Plot,seconds:u64,x:f32,y:f32,w:f
             if v>=100.&&!duplex{high=Some((dx,dy));}
             points.push((dx,dy));
         }
-        let line=if second{if c.dark{0xc3acff}else{0x7044bd}}else{primary};
+        let line=if second{c.secondary()}else{primary};
         let zones=if !(mini&&matches!(plot,Plot::Module(CPU)))&&!duplex&&c.colors&&!matches!(plot,Plot::Module(SENSOR)){
             Some((bottom-0.33*work,bottom-0.70*work,c.amber,c.red))
         }else{None};
@@ -132,6 +132,27 @@ pub struct Gesture{
 fn strip_ink(c:&Theme)->u32{
     if c.high{c.ink}else if c.dark{0xffffff}else{0x10131a}
 }
+fn sky_symbol(s:&Surface,x:f32,y:f32,code:i32,night:bool,ink:u32){
+    let sun=code==0||code==1||code==2;
+    if sun{
+        let (a,b)=if code==0{(x,y)}else{(x-4.,y-2.)};
+        if night{
+            for j in -5..5{
+                let dy=j as f32+0.5;let r=(25.-dy*dy).sqrt();let cut=(25.-(dy+2.).powi(2)).max(0.).sqrt();
+                s.fill(a-r,b+j as f32,(r+3.-cut).clamp(0.,2.*r),1.,ink,0.);
+            }
+        }else{
+            s.dot(a,b,3.3,ink);
+            for j in 0..8{let t=j as f32*std::f32::consts::FRAC_PI_4;s.dot(a+5.4*t.cos(),b+5.4*t.sin(),0.85,ink);}
+        }
+    }
+    if code!=0{
+        let b=y+if code>=51{-1.5}else{1.};
+        s.dot(x-4.,b+0.5,3.,ink);s.dot(x,b-1.,4.5,ink);s.dot(x+4.,b+0.5,3.,ink);
+        s.fill(x-4.,b,8.,3.5,ink,0.);
+        if code>=51{for i in [-4.,0.,4.]{s.fill(x+i-0.75,y+3.4,1.5,2.4,ink,0.75);}}
+    }
+}
 pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&Online,state:Gesture){
     let full=s.height as f32/s.scale;let mid=full*0.5;
     let normal=strip_ink(c);
@@ -145,10 +166,7 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
             x=(x+state.slide.unwrap_or(0)as f32/s.scale).clamp(0.,limit);
             s.opacity(x,1.,w,full-2.,c.bg,5.,0.97);
         }
-        let selected=state.down==Some(i);let target=state.target==Some(i);
-        if target||state.hot==Some(i)||selected{
-            s.opacity(x+1.,2.,w-2.,full-4.,if target{c.blue}else{normal},5.,if target{0.42}else if selected{0.17}else{0.09});
-        }
+        let target=state.target==Some(i);
         if target&&floating!=Some(i){
             let edge=if state.down.is_some_and(|from|from<i){x+w-4.}else{x+1.};
             s.fill(edge,4.,3.,full-8.,c.green,1.5);
@@ -181,22 +199,40 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                 }
             }
             WEATHER|ASTRO=>{
-                if m==WEATHER&&p.on(RainNotice)&&!online.failed_weather{
-                    if let Some(v)=online.weather.as_ref(){
-                        let when=v.rain_time(p);
-                        if when.is_some()||v.rain_hours>=24{
-                            let left=40.;
-                            s.icon(if matches!(v.code,51..=67|80..=82|95..=99){"\u{e9c4}"}else if v.code>=2{"\u{e753}"}else{"\u{e706}"},x,mid-lh,left,lh,normal,13.);
-                            text(&degrees(p,v.temp),0.,0.,left,lh,normal,digits,Center);
-                            let title=if when.is_some(){p.t("Pluie","Rain")}else{p.t("Pas de pluie","No rain")};
-                            text(title,left,-lh,w-left,lh,normal,11.,Center);
-                            let dry=format!("{} h",v.rain_hours);
-                            text(when.as_deref().unwrap_or(&dry),left,0.,w-left,lh,normal,digits-0.5,Center);
-                            continue;
+                if m==WEATHER{
+                    if let Some(v)=online.weather.as_ref().filter(|_|!online.failed_weather){
+                        let at=v.at.get(11..).unwrap_or("");
+                        let night=at<v.sunrise.as_str()||at>=v.sunset.as_str();
+                        sky_symbol(s,x+22.,mid-lh/2.,v.code,night,normal);
+                        text(&degrees(p,v.temp),0.,-1.,44.,lh,normal,digits,Center);
+                        let mut offset=44.;
+                        if p.on(RainNotice)&&w>=116.{
+                            let when=v.rain_time(p);
+                            let title=if when.is_some(){p.t("Pluie","Rain")}else{p.t("Pluie prévue","Rain")};
+                            let dry=if v.rain_hours>=24{p.t("Aucune","None")}else{"—"};
+                            text(title,offset,-lh+1.,72.,lh,normal,10.5,Center);
+                            text(when.as_deref().unwrap_or(dry),offset,-2.,72.,lh,normal,11.5,Center);
+                            offset+=72.;
                         }
+                        if w-offset>52.{
+                            let both=p.on(ShowWind)&&p.on(ShowUv);
+                            let warning=v.gust>=60.;
+                            if p.on(ShowWind){
+                                let speed=if warning{v.gust}else{v.wind};
+                                let label=if warning{p.t("Raf.","Gust")}else{p.t("Vent","Wind")};
+                                let line=if both{format!("{label} {speed:.0} km/h")}else{format!("{speed:.0} km/h")};
+                                if !both{text(label,offset,-lh,w-offset,lh,normal,11.,Center);}
+                                text(&line,offset,if both{-lh+1.}else{-1.},w-offset,lh,if warning{c.amber}else{normal},10.5,Center);
+                            }
+                            if p.on(ShowUv){
+                                let uv=if v.uv_now>=0.{format!("{:.0}",v.uv_now)}else{"—".into()};
+                                text(&format!("UV {uv}"),offset,if both{-1.}else{-lh/2.},w-offset,lh,normal,11.,Center);
+                            }
+                        }
+                        continue;
                     }
                 }
-                s.icon(if m==WEATHER{"\u{e706}"}else{"\u{e708}"},x,mid-lh,w,lh,normal,13.);
+                sky_symbol(s,x+w/2.,mid-lh/2.,0,m==ASTRO,normal);
                 let value=if m==WEATHER{online.weather.as_ref().map(|v|degrees(p,v.temp)).unwrap_or_else(||p.t("Météo","Weather").into())}
                     else{p.small_pct(moon())};
                 text(&value,0.,0.,w,lh,normal,if w<60.{10.5}else{digits-0.5},Center);
@@ -207,7 +243,7 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
             }
             _=>{
                 let id=if m==ALL{CPU}else{m};
-                let v=f.metric(id,p);let color=if c.high{normal}else if id==CPU{c.green}
+                let v=f.metric(id,p);let color=if c.high{normal}else if id==CPU{c.status(v)}
                     else if c.colors&&v>33.{c.status(v)}else if c.colors&&v>=0.{c.blue}else{normal};
                 if l.mode==2{plot(s,c,h,Plot::Module(id),60,x+5.,mid-11.,w-10.,22.,true,p[GraphStyle]);continue;}
                 let name=match id{CPU=>"CPU",RAM=>"RAM",GPU=>"GPU",DISK=>if p.on(Activity){"I/O"}else{p.t("Occupé","Used")},_=>"BAT"};

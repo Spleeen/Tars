@@ -2,7 +2,9 @@
 
 **See what’s slowing down your PC without leaving the window you’re working in.** Tars shows CPU, memory, graphics, network and disk readings in the free space on your Windows taskbar. Click a reading to see its history.
 
-**[Download Tars 3.4.0.1 for Windows x64](https://github.com/Spleeen/Tars/releases/download/v3.4.0.1/Tars.3.4.0.1.exe)** (unsigned preview) | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.4.0.1)
+**[Download Tars 3.5.0.0 for Windows x64](https://github.com/Spleeen/Tars/releases/download/v3.5.0.0/Tars.3.5.0.0.exe)** (unsigned preview) | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.5.0.0)
+
+**New in 3.5** — Set a separate alert for each problem, remove tiles from a panel and see the next likely rain beside the temperature.
 
 Five tabs into planning a weekend in Yosemite, your PC’s fans start spinning. Click **CPU**. The graph shows whether the spike lasted. Here, the CPU has been at 100% for nearly a minute.
 
@@ -10,13 +12,13 @@ Five tabs into planning a weekend in Yosemite, your PC’s fans start spinning. 
 
 ## Find the app that’s using your resources
 
-Open **CPU** or **Memory** to check the busiest apps. Tars groups processes by name, so you get one row for Chrome even with several tabs open. In **Settings** > **CPU & memory**, choose whether to show the top three, five or eight apps.
+Open **CPU** or **Memory** to check the busiest apps. Tars groups processes by name, so you get one row for Chrome even with several tabs open. In **Settings** > **Memory**, choose whether to show the top three, five or eight apps.
 
 Press <kbd>Esc</kbd> to close the panel. The numbers stay in view while you finish your packing list.
 
 ![Two Chrome windows and a trip checklist in Sublime Text with the Tars indicators along the bottom](.github/desktop.png)
 
-<sub>These views combine captures of Tars, Chrome and Sublime Text from an isolated Windows desktop. The readings reflect the whole PC, including other work running in the background. The Windows taskbar itself is omitted.</sub>
+<sub>These earlier views from version 3.4 combine captures of Tars, Chrome and Sublime Text from an isolated Windows desktop. The readings reflect the whole PC, including other work running in the background. The Windows taskbar itself is omitted.</sub>
 
 ## Is that upload still running?
 
@@ -31,12 +33,9 @@ Click **5 min**, **15 min** or **1 hr** to look further back. The two lines shar
 
 ## Get an alert only when a spike lasts
 
-Want a heads-up only when CPU usage stays high? Check **CPU load** in **Alerts**, set the threshold to **90%** and choose **15 s**. Tars sends one notification per sustained event.
+Open **Settings** > **Alerts**. Pick **CPU**, set **90%** and **15 s**, then click **Add**. Add a second rule for **Disk space used** at **85%** for **1 min**. Click **OK**. A short CPU spike won’t trigger either alert. Each rule has its own timer.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/alerts-dark.png">
-  <img src=".github/alerts-light.png" alt="Alerts settings with a 90% threshold and a 15-second minimum duration, before selecting CPU load" width="660">
-</picture>
+Use the gear in any panel to jump to its settings. To remove a tile, choose the pencil and click the cross. The curved arrow brings removed tiles back.
 
 ## How warm is the graphics card?
 
@@ -65,9 +64,9 @@ Right-click a reading and choose **Settings** > **Indicators**. Tick the reading
 
 Run the downloaded file. Tars installs for your Windows account and starts at sign-in by default. To switch from French, right-click a reading, choose **Réglages** and set **Langue** to **English**. Click **OK**.
 
-Tars follows your Windows theme. You can also choose **Light** or **Dark** under **Settings** > **General** > **Appearance**.
+Tars matches the Windows taskbar by default. You can also choose **Light** or **Dark** under **Settings** > **General** > **Appearance**.
 
-Want to know whether to take an umbrella? Turn on **Weather** and open its panel once. When rain is likely, Tars shows the time beside the temperature. [How Tars uses your location](GUIDE.md#privacy-and-weather)
+Want to know whether to take an umbrella? Turn on **Weather** and open its panel once. When rain is likely, Tars shows the time beside the temperature. Add up to five cities in **Weather & sky** and use the panel arrow to switch between them. The forecast includes gusts, the UV index and sunset. [How Tars uses your location](GUIDE.md#privacy-and-weather)
 
 [Installation and settings](GUIDE.md) | [Build and test](GUIDE.md#build-and-test) | [Changes](CHANGELOG.md)
 

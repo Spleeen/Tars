@@ -1,5 +1,13 @@
 # Release notes
 
+## 3.5.0.0 - 01/01/2027
+
+- Set up to 12 alerts with independent thresholds and durations. Update a rule without changing the others.
+- Open settings for the current panel, remove tiles with the pencil and restore them with the curved arrow.
+- Follow the taskbar theme, use a Windows accent or switch to monochrome. The CPU percentage changes with load. Disk read and write rates line up with opposite ends of the chart.
+- Choose Windows location, fixed coordinates or favorite cities. See the next likely rain, wind and UV beside the temperature, along with day and night lengths in the panel.
+- Read explicitly labeled Windows CPU thermal zones where available. No additional driver is installed.
+
 ## 3.4.0.1 - 01/01/2027
 
 - Keep only the CPU percentage green on the taskbar. The CPU label and chart use white on dark taskbars and dark text on light taskbars. The detail panel keeps its load thresholds.

@@ -1,10 +1,10 @@
-Tars 3.4.0.1   -   01/01/2027
+Tars 3.5.0.0   -   01/01/2027
 
 INSTALLER
 Depuis GitHub, télécharge directement le fichier .exe de la dernière version.
 Depuis une compilation locale, suis les étapes ci-dessous.
 1. Ouvre le dossier Build à la racine du projet.
-2. Double-clique sur Tars 3.4.0.1.exe.
+2. Double-clique sur Tars 3.5.0.0.exe.
 3. Les mesures apparaissent dans la barre des tâches.
 
 Ce fichier suffit. Aucun outil de développement à installer.
@@ -22,7 +22,11 @@ UTILISER
 - Annuler ou Échap ferme la fenêtre et abandonne les changements depuis le dernier enregistrement.
 - Si la place manque, ouvre Tars dans les icônes près de l’horloge.
 
-Les réglages suivent le thème Windows par défaut. La langue initiale est le français.
+- Le crayon permet de retirer une tuile avec la croix. La flèche courbe rétablit les tuiles.
+- Dans Alertes, choisis la mesure, le seuil et la durée. Clique sur Ajouter pour chaque règle, puis sur OK.
+- Dans Météo et ciel, indique jusqu’à cinq villes séparées par un point-virgule. Utilise la flèche du panneau pour passer à la suivante.
+
+Les réglages suivent le thème de la barre des tâches par défaut. La langue initiale est le français.
 La température du CPU dépend des capteurs accessibles sur le PC.
 Pour désinstaller Tars, ouvre Paramètres Windows > Applications > Applications installées.
 
@@ -30,7 +34,7 @@ PROJET
 Build contient l’installateur. Sources contient le code modifiable.
 
 ENGLISH
-Open Build and double-click Tars 3.4.0.1.exe. No developer tools are needed.
+Open Build and double-click Tars 3.5.0.0.exe. No developer tools are needed.
 Right-click an indicator and select Réglages, then Langue > English and Save.
 Click a metric to open its panel. Drag a block over another to change the order.
 Shift + drag moves the group in the free space on the taskbar. Escape cancels.

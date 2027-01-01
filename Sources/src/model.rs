@@ -2,7 +2,7 @@
 use std::{collections::VecDeque,path::PathBuf,ptr::null_mut,ops::{Index,IndexMut}};
 use windows_sys::Win32::{System::Registry::*,Foundation::*,System::SystemInformation::*};
 use super::wide;
-pub const VERSION:&str="3.4.0.1";
+pub const VERSION:&str="3.5.0.0";
 pub const CPU:usize=0;pub const RAM:usize=1;pub const GPU:usize=2;
 pub const NET:usize=3;pub const DISK:usize=4;pub const SENSOR:usize=5;
 pub const POWER:usize=6;pub const CLOCK:usize=7;pub const WEATHER:usize=8;
@@ -16,22 +16,33 @@ pub enum Key{
     Language,Appearance,Seconds,Visible,Mode,Adapter,Fan,Excluded,Frequency,CpuTemp,GpuFreq,GpuTemp,
     Speed,Activity,Lan,Wan,Adaptive,Thresholds,Percent,Cores,Processes,Summary,Privacy,Time24,
     AlertCpu,AlertRam,AlertGpu,AlertDisk,AlertNet,Threshold,Duration,Accent,ProcessCount,Zone,Flag,
-    ClockSeconds,Totals,Offset,BarTemp,Location,Tooltips,Counts,Combined,GpuApps,NetApps,GpuRows,NetRows,Remote,Manual,Latitude,Longitude,SensorClocks,SensorFan,GpuOrder,Glass,LoadAvg,Dns,GraphStyle,DiskStyle,RainNotice,Last,
+    ClockSeconds,Totals,Offset,BarTemp,Location,Tooltips,Counts,Combined,GpuApps,NetApps,GpuRows,NetRows,Remote,Manual,Latitude,Longitude,SensorClocks,SensorFan,GpuOrder,Glass,LoadAvg,Dns,GraphStyle,DiskStyle,RainNotice,RuleSlot,RuleMetric,CityIndex,ShowUv,ShowWind,Last,
 }
 pub use Key::*;
 // Réserver 11 positions par panneau et 3 positions par lecteur.
 const TILE_KEYS:usize=COUNT*11+79;
 const BASE:usize=Glass as usize;
 const FIELDS:usize=Last as usize;
+pub const MAX_RULES:usize=12;
+pub const ALERT_KEYS:[Key;5]=[AlertCpu,AlertRam,AlertGpu,AlertDisk,AlertNet];
+#[derive(Clone,Copy,Debug,PartialEq,Eq,Default)]
+pub struct Rule{pub metric:u8,pub level:u8,pub seconds:u16}
+impl Rule{
+    pub fn valid(self)->bool{(1..=5).contains(&self.metric)&&(1..=100).contains(&self.level)&&(1..=600).contains(&self.seconds)}
+    pub fn name(self,p:&Prefs)->String{
+        let text=match self.metric{1=>"CPU",2=>p.name(RAM),3=>"GPU",4=>p.t("Disque","Disk"),5=>p.t("Hors ligne","Offline"),_=>return p.t("Nouvelle alerte","New alert").into()};
+        if self.metric==5{format!("{text}   {} s",self.seconds)}else{format!("{text}   {} %   /   {} s",self.level,self.seconds)}
+    }
+}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub struct Prefs {pub fields:[i32;FIELDS],pub order:[usize;COUNT],pub tiles:[u8;TILE_KEYS]}
+pub struct Prefs {pub fields:[i32;FIELDS],pub order:[usize;COUNT],pub tiles:[u8;TILE_KEYS],pub hidden:[u8;25],pub rules:[Rule;MAX_RULES],pub cities:[u8;256]}
 impl Index<Key> for Prefs{type Output=i32;fn index(&self,k:Key)->&i32{&self.fields[k as usize]}}
 impl IndexMut<Key> for Prefs{fn index_mut(&mut self,k:Key)->&mut i32{&mut self.fields[k as usize]}}
 impl Default for Prefs{
     fn default()->Self{
-        let mut p=Self{tiles:std::array::from_fn(|i|i as u8),fields:[0;FIELDS],order:std::array::from_fn(|i|i)};
-        for key in [RainNotice,Glass,Dns,CpuTemp,GpuTemp,Speed,Lan,Wan,Adaptive,Thresholds,Percent,Processes,Time24,Flag,Totals,Location,Tooltips,SensorClocks,SensorFan,GpuApps,NetApps]{p[key]=1;}
-        p[GraphStyle]=1;p[GpuRows]=5;p[NetRows]=5;p[Combined]=31;p[Accent]=5;p[Seconds]=2;p[Visible]=31;p[Threshold]=90;p[Duration]=15;p[ProcessCount]=5;p.order[CLOCK..].rotate_left(1);p
+        let mut p=Self{cities:[0;256],rules:[Rule::default();MAX_RULES],hidden:[0;25],tiles:std::array::from_fn(|i|i as u8),fields:[0;FIELDS],order:std::array::from_fn(|i|i)};
+        for key in [RainNotice,ShowUv,ShowWind,Dns,CpuTemp,GpuTemp,Speed,Lan,Wan,Adaptive,Thresholds,Percent,Processes,Time24,Flag,Totals,Location,Tooltips,SensorClocks,SensorFan,GpuApps,NetApps]{p[key]=1;}
+        p[RuleMetric]=1;p[Appearance]=3;p[DiskStyle]=1;p[GraphStyle]=1;p[GpuRows]=5;p[NetRows]=5;p[Combined]=31;p[Accent]=5;p[Seconds]=2;p[Visible]=31;p[Threshold]=90;p[Duration]=15;p[ProcessCount]=5;p.order[CLOCK..].rotate_left(1);p
     }
 }
 pub fn gpu_order(code:i32)->[usize;5]{
@@ -68,7 +79,7 @@ impl Prefs{
     pub fn rows(&self,id:usize)->usize{self[match id{GPU=>GpuRows,NET=>NetRows,_=>ProcessCount}].clamp(3,8)as usize}
     pub fn has(&self,m:usize)->bool{self[Visible]&(1<<m)!=0}
     pub fn t<'a>(&self,fr:&'a str,en:&'a str)->&'a str{if self.on(Language){en}else{fr}}
-    pub fn dark(&self,app:bool)->bool{match self[Appearance]{2=>true,1=>false,_=>system_dark(app)}}
+    pub fn dark(&self,app:bool)->bool{match self[Appearance]{3=>system_dark(false),2=>true,1=>false,_=>system_dark(app)}}
     pub fn name(&self,id:usize)->&'static str{
         match id{
         CPU=>"CPU",RAM=>self.t("Mémoire","Memory"),GPU=>"GPU",NET=>self.t("Réseau","Network"),
@@ -78,8 +89,8 @@ impl Prefs{
     }
     pub fn sanitize(&mut self){
         if ![1,2,5,10].contains(&self[Seconds]){self[Seconds]=2;}
-        for(k,start,end)in[(RainNotice,0,1),(Glass,0,1),(LoadAvg,0,1),(Dns,0,1),(GraphStyle,0,2),(DiskStyle,0,2),(Language,0,1),(Appearance,0,2),(Adapter,0,2),(Fan,0,2),(Mode,0,3),(Accent,0,5),(GpuRows,3,8),(NetRows,3,8),(Latitude,-900,900),(Longitude,-1800,1800),
-            (Threshold,50,100),(Duration,1,600),(Zone,-12,14),(Offset,0,50000),(ProcessCount,3,8)]{
+        for(k,start,end)in[(RainNotice,0,1),(Glass,0,1),(LoadAvg,0,1),(Dns,0,1),(GraphStyle,0,2),(DiskStyle,0,2),(Language,0,1),(Appearance,0,3),(Adapter,0,2),(Fan,0,2),(Mode,0,3),(Accent,0,6),(GpuRows,3,8),(NetRows,3,8),(Latitude,-900,900),(Longitude,-1800,1800),
+            (CityIndex,0,5),(ShowUv,0,1),(ShowWind,0,1),(RuleMetric,1,5),(RuleSlot,0,12),(Threshold,1,100),(Duration,1,600),(Zone,-12,14),(Offset,0,50000),(ProcessCount,3,8)]{
             self[k]=self[k].clamp(start,end);
         }
         let allowed=((1<<COUNT)-1)&!(1<<CLOCK);
@@ -112,6 +123,7 @@ impl Prefs{
         for name in ["Options","Preferences"]{
             if let Some(mut p)=Self::from_bytes(&registry(APP_KEY,name)){
                 p.read_panel(&registry(APP_KEY,"PanelOptions"));
+                p.read_details(&registry(APP_KEY,"Details35"));
                 return p;
             }
         }
@@ -124,7 +136,7 @@ impl Prefs{
     }
     fn panel_bytes(&self)->Vec<u8>{
         let mut b=b"TP01".to_vec();
-        for v in &self.fields[BASE..]{b.extend(v.to_le_bytes());}
+        for v in &self.fields[BASE..=RainNotice as usize]{b.extend(v.to_le_bytes());}
         b.extend(self.tiles);b
     }
     fn read_panel(&mut self,b:&[u8]){
@@ -138,6 +150,52 @@ impl Prefs{
             self.tiles.copy_from_slice(&b[offset..]);
         }
         self.sanitize();
+    }
+    pub fn cities_text(&self)->&str{std::str::from_utf8(&self.cities).unwrap_or("").trim_end_matches('\0')}
+    pub fn places(&self)->impl Iterator<Item=&str>{self.cities_text().split(';').map(str::trim).filter(|s|!s.is_empty()).take(5)}
+    pub fn city(&self)->Option<&str>{self.places().nth((self[CityIndex]as usize).checked_sub(1)?)}
+    pub fn set_cities(&mut self,txt:&str){
+        self.cities.fill(0);let mut n=txt.len().min(255);while !txt.is_char_boundary(n){n-=1;}
+        self.cities[..n].copy_from_slice(&txt.as_bytes()[..n]);
+        if self[CityIndex]as usize>self.places().count(){self[CityIndex]=0;}
+    }
+    pub fn sync_alert_flags(&mut self){
+        for(i,key)in ALERT_KEYS.iter().enumerate(){self[*key]=self.rules.iter().any(|r|r.metric==i as u8+1)as i32;}
+    }
+    fn details(&self)->Vec<u8>{
+        let mut b=b"TD01".to_vec();
+        b.extend([self[CityIndex]as u8,self[ShowUv]as u8,self[ShowWind]as u8]);
+        b.extend(self.hidden);b.extend(self.cities);
+        for rule in self.rules{b.extend([rule.metric,rule.level]);b.extend(rule.seconds.to_le_bytes());}
+        b
+    }
+    fn read_details(&mut self,b:&[u8]){
+        if b.len()==288+MAX_RULES*4&&b.starts_with(b"TD01"){
+            self[CityIndex]=b[4]as i32;self[ShowUv]=b[5]as i32;self[ShowWind]=b[6]as i32;
+            self.hidden.copy_from_slice(&b[7..32]);self.cities.copy_from_slice(&b[32..288]);
+            for(slot,row)in self.rules.iter_mut().zip(b[288..].chunks_exact(4)){
+                let r=Rule{metric:row[0],level:row[1],seconds:u16::from_le_bytes([row[2],row[3]])};
+                if r.valid(){*slot=r;}
+            }
+        }else{
+            for(i,k)in ALERT_KEYS.iter().enumerate(){if self.on(*k){
+                self.rules[i]=Rule{metric:i as u8+1,level:self[Threshold]as u8,seconds:self[Duration]as u16};
+            }}
+        }
+        self.sanitize();self.sync_alert_flags();
+    }
+    pub fn removed(&self,menu:usize,id:usize)->bool{
+        let i=Self::tile_index(menu,id);self.hidden[i/8]&(1<<(i%8))!=0
+    }
+    pub fn remove(&mut self,menu:usize,id:usize){
+        let i=Self::tile_index(menu,id);self.hidden[i/8]|=1<<(i%8);
+    }
+    pub fn restore_tiles(&mut self,menu:usize)->bool{
+        let before=self.hidden;
+        for id in 0..if menu==DISK{79}else{11}{
+            let i=Self::tile_index(menu,id);self.hidden[i/8]&=!(1<<(i%8));
+        }
+        before!=self.hidden
     }
     fn tile_index(menu:usize,id:usize)->usize{
         if menu==DISK{11*COUNT+id}else{menu*11+id}
@@ -157,6 +215,8 @@ impl Prefs{
         }
     }
     pub fn save(&self)->bool{
+        let details=self.details();
+        if unsafe{RegSetKeyValueW(HKEY_CURRENT_USER,wide(APP_KEY).as_ptr(),wide("Details35").as_ptr(),REG_BINARY,details.as_ptr().cast(),details.len()as u32)}!=0{return false;}
         let extra=self.panel_bytes();
         if unsafe{RegSetKeyValueW(HKEY_CURRENT_USER,wide(APP_KEY).as_ptr(),wide("PanelOptions").as_ptr(),REG_BINARY,extra.as_ptr().cast(),extra.len() as u32)}!=0{return false;}
         let b=self.bytes();
@@ -261,7 +321,7 @@ mod tests{
     use super::*;
     #[test]fn panel_roundtrip(){
         let mut p=Prefs::default();
-        assert!(p.on(Glass)&&p.on(Dns)&&!p.on(LoadAvg)&&!p.on(Privacy));
+        assert!(!p.on(Glass)&&p.on(Dns)&&!p.on(LoadAvg)&&!p.on(Privacy));
         p.move_tile(CPU,0,4);p.move_tile(NET,2,0);p.move_tile(DISK,77,0);
         p[GraphStyle]=2;p[Glass]=0;
         let mut q=Prefs::from_bytes(&p.bytes()).unwrap();
@@ -296,6 +356,12 @@ mod tests{
         let mut f=Frame::default();let mut h=History::new();
         for ms in [1000,2000,2000,1900,3000]{f.ms=ms;record(&mut h,&f,&Prefs::default());}
         assert_eq!(h.len(),3);
+    }
+    #[test]fn extras_roundtrip(){
+        let mut p=Prefs::default();p[AlertGpu]=1;p.read_details(&[]);assert_eq!(p.rules[2].metric,3);
+        p.remove(DISK,78);p.remove(RAM,4);p.set_cities("Paris; Montréal");p[CityIndex]=2;
+        let mut q=Prefs::default();q.read_details(&p.details());assert_eq!(q.city(),Some("Montréal"));
+        assert!(q.removed(DISK,78));assert!(q.restore_tiles(DISK));assert!(q.removed(RAM,4));assert!(!q.removed(DISK,78));
     }
     #[test]fn history_gap(){let mut f=Frame::default();let mut h=History::new();record(&mut h,&f,&Prefs::default());f.ms=31000;record(&mut h,&f,&Prefs::default());assert_eq!(h.len(),1);}
 }

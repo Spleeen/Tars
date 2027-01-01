@@ -81,6 +81,23 @@ pub fn verify()->bool{
                 }
                 refresh(0,NAV);
             }
+            refresh(6,NAV);
+            command(h,RULE_SAVE as usize);
+            if !change(|d|d.draft.rules[0].valid()&&d.draft.on(AlertCpu)){return false;}
+            change(|d|{d.draft[Threshold]=77;d.render();});
+            command(h,RULE_SAVE as usize);
+            if !change(|d|d.draft.rules[1].level==77&&d.draft.rules[0].level==90){return false;}
+            change(|d|{d.draft[RuleSlot]=1;d.render();});
+            command(h,RULE_REMOVE as usize);
+            if !change(|d|!d.draft.rules[0].valid()&&d.draft.rules[1].level==77&&d.draft.on(AlertCpu)){return false;}
+            refresh(8,NAV);
+            let Some(manual)=change(|d|d.controls.iter().find(|c|matches!(c.kind,Kind::Check(Manual))).map(|c|c.id))else{return false;};
+            for enabled in [false,true,false]{
+                wnd(ctrl(h,manual),BM_SETCHECK,enabled as usize,0);
+                command(h,manual as usize);
+                if !change(|d|d.controls.iter().filter(|c|matches!(c.kind,Kind::Coordinate(..))).all(|c|unsafe{(IsWindowEnabled(c.win)!=0)==enabled})){return false;}
+            }
+            refresh(0,NAV);
             let start=ctrl(h,STARTUP);
             let first=change(|d|d.saved_login);
             for expected in [!first,first]{

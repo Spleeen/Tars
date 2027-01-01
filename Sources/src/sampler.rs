@@ -87,8 +87,11 @@ impl Worker{
         if online.busy||!net&&!wx{return;}
         online.busy=true;
         let h=window as usize;let mail=self.internet.clone();let cache=online.clone();
+        let permission=if wx{consent(&cache,&p,stamp)}else{None};
         if thread::Builder::new().name("Tars Internet".into()).spawn(move||{
-            let reply=refresh(cache,net,wx,stamp,adapter,p);
+            let initialized=unsafe{CoInitializeEx(null_mut(),COINIT_MULTITHREADED as u32)}>=0;
+            let reply=refresh(cache,net,wx,stamp,adapter,p,permission);
+            if initialized{unsafe{CoUninitialize();}}
             signal(h,DATA,&mail,(generation,reply));
         }).is_err(){online.busy=false;online.failed_weather=wx;online.failed_ip=net;}
     }
@@ -112,18 +115,19 @@ pub fn idle()->bool{unsafe{
     GetLastInputInfo(&mut last)!=0&&(tick()as u32).wrapping_sub(last.dwTime)>=60000
 }}
 #[derive(Default)]
-pub struct Alarms{since:[u64;5],fired:[bool;5]}
+pub struct Alarms{since:[u64;MAX_RULES],fired:[bool;MAX_RULES]}
 impl Alarms{
     pub fn read(&mut self,p:&Prefs,f:&Frame)->Option<String>{
-        let level=p[Threshold]as f64;
         let disk=if p.on(AlertDisk){f.drives(p).map(|d|f.filled(d)).fold(-1.,f64::max)}else{-1.};
         let mut msg=Vec::new();
-        for(i,(key,id,v))in[(AlertCpu,CPU,f.cpu),(AlertRam,RAM,f.mem()),(AlertGpu,GPU,f.gpu),(AlertDisk,DISK,disk),(AlertNet,NET,if f.index==0{100.}else{0.})].into_iter().enumerate(){
-            if !p.on(key)||v<level{self.since[i]=0;self.fired[i]=false;continue;}
+        for(i,rule)in p.rules.iter().enumerate(){
+            let v=match rule.metric{1=>f.cpu,2=>f.mem(),3=>f.gpu,4=>disk,5 if f.index==0=>100.,_=>-1.};
+            if !rule.valid()||!v.is_finite()||v<rule.level as f64{self.since[i]=0;self.fired[i]=false;continue;}
             if self.since[i]==0{self.since[i]=f.ms;}
-            if !self.fired[i]&&f.ms.saturating_sub(self.since[i])>=p[Duration]as u64*1000{
+            if !self.fired[i]&&f.ms.saturating_sub(self.since[i])>=rule.seconds as u64*1000{
                 self.fired[i]=true;
-                msg.push(if id==NET{p.t("Connexion perdue","Connection lost").to_owned()}else{format!("{}  {}",f.title(id,p),p.pct(v))});
+                let label=rule.name(p);
+                msg.push(if rule.metric==5{label}else{format!("{label}   ({})",p.pct(v))});
             }
         }
         (!msg.is_empty()).then(||msg.join("   -   "))
@@ -139,8 +143,17 @@ mod tests{
         assert_eq!(cadence(&p,CPU,false,false,false),1000);
         p[Adaptive]=0;assert_eq!(cadence(&p,COUNT,true,true,true),1000);
     }
+    #[test]fn independent_alerts(){
+        let mut a=Alarms::default();let mut p=Prefs::default();
+        p.rules[0]=Rule{metric:1,level:70,seconds:1};p.rules[1]=Rule{metric:1,level:90,seconds:3};
+        let mut f=Frame::default();f.raw.cpu=88.;f.ms=1;a.read(&p,&f);
+        f.ms=1001;assert!(a.read(&p,&f).unwrap().contains("70 %"));
+        f.raw.cpu=99.;f.ms+=1000;assert!(a.read(&p,&f).is_none());
+        f.ms+=3000;assert!(a.read(&p,&f).unwrap().contains("90 %"));
+        assert!(a.read(&p,&f).is_none());
+    }
     #[test]fn sustained(){
-        let mut a=Alarms::default();let mut p=Prefs::default();p[AlertCpu]=1;
+        let mut a=Alarms::default();let mut p=Prefs::default();p[AlertCpu]=1;p.rules[0]=Rule{metric:1,level:90,seconds:15};
         let mut f=Frame::default();f.raw.cpu=97.;f.ms=400;
         assert_eq!(a.read(&p,&f),None);f.ms+=14999;assert_eq!(a.read(&p,&f),None);
         f.ms+=1;assert!(a.read(&p,&f).is_some());f.ms+=30000;assert_eq!(a.read(&p,&f),None);

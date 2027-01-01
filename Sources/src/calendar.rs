@@ -118,6 +118,9 @@ impl Panel<'_>{
                 let note=if self.online.failed_weather{p.t("Indisponible","Unavailable").into()}
                     else{v.rain_label(p).unwrap_or_else(||if v.rain_hours>=24{p.t("Pas de pluie","No rain").into()}else{format!("{} km/h",p.num(v.wind,0))})};
                 s.label(&note,20.+w*0.5,y+103.,w*0.5,32.,c.blue,13.,Right,true);
+                let wind=if v.gust>v.wind{format!("{} {:.0}   {} {:.0} km/h",p.t("Vent","Wind"),v.wind,p.t("Rafales","Gusts"),v.gust)}else{format!("{} {:.0} km/h",p.t("Vent","Wind"),v.wind)};
+                s.label(&wind,20.,y+133.,w-63.,24.,if v.gust>=60.{c.amber}else{c.muted},12.5,Left,true);
+                if v.uv_now>=0.{s.label(&format!("UV {:.0}",v.uv_now),20.+w-62.,y+133.,62.,24.,c.ink,13.,Right,true);}
             }
             Block::Hours=>{
                 let ww=w/6.;let mut col=0;
@@ -136,18 +139,22 @@ impl Panel<'_>{
                         }
                     }
                     let x=20.+ww*col as f32;col+=1;
-                    s.label(hour,x,y+7.,ww,20.,c.muted,12.,Center,true);
+                    let display=if p.on(Language){hour.to_string()}else{format!("{} h",hour[..2].parse::<u8>().unwrap_or(0))};
+                    s.label(&display,x,y+7.,ww,20.,c.muted,12.,Center,true);
                     icon(x+ww/2.,y+41.,v.hourly_codes.get(i).copied().unwrap_or(3),night(hour));
                     s.label(&degrees(p,*temp),x,y+57.,ww,24.,c.ink,14.,Center,true);
                 }
             }
             Block::Days=>{
+                s.label(p.t("Températures","Temperatures"),20.,y+6.,102.,20.,c.muted,12.,Left,true);
+                s.label("Min",118.,y+6.,24.,20.,c.muted,12.,Right,true);
+                s.label("Max",w-21.,y+6.,41.,20.,c.muted,12.,Right,true);
                 let days=v.days.iter().enumerate().skip(1).take(5);
                 let min=days.clone().map(|(_,d)|d.1).fold(f64::INFINITY,f64::min);
                 let max=days.clone().map(|(_,d)|d.2).fold(f64::NEG_INFINITY,f64::max);
                 let len=w-179.;
                 for(i,(date,lo,hi,_))in days{
-                    let top=y+8.+(i-1)as f32*34.;
+                    let top=y+28.+(i-1)as f32*34.;
                     s.label(day_short(p,date),20.,top,48.,34.,c.ink,14.,Left,true);
                     icon(89.,top+16.,v.daily_codes.get(i).copied().unwrap_or(3),false);
                     s.label(&degrees(p,*lo),102.,top,40.,34.,c.muted,14.,Right,true);
@@ -165,9 +172,10 @@ impl Panel<'_>{
                 if b<=a{return;}
                 let (rise,set)=(p.t("Lever","Sunrise"),p.t("Coucher","Sunset"));
                 let (title,time,other,second)=if t<a{(rise,&v.sunrise,set,&v.sunset)}
-                    else if t<b{(set,&v.sunset,p.t("Demain","Tomorrow"),&v.tomorrow_sunrise)}
+                    else if t<b{(set,&v.sunset,p.t("Lever demain","Sunrise tomorrow"),&v.tomorrow_sunrise)}
                     else{(p.t("Lever demain","Sunrise tomorrow"),&v.tomorrow_sunrise,set,&v.sunset)};
-                self.head(title,&format!("UV  {}",p.num(v.uv,0)));
+                let uv=if v.uv<0.{String::new()}else{format!("UV max  {:.0}",v.uv)};
+                self.head(title,&uv);
                 s.label(time,20.,y+29.,w,35.,c.ink,26.,Left,true);
                 let arc=|m:f32|{
                     let q=if m<a{(m-a)/a.max(1.)*0.5}else if m>b{1.+(m-b)/(1440.-b)*0.5}else{(m-a)/(b-a)};
@@ -177,7 +185,13 @@ impl Panel<'_>{
                 s.fill(20.,y+95.,w,1.,c.track,0.);
                 s.trace(&pts,y+95.,c.muted,0.06,2.5,None);
                 let (x,cy)=arc(t);s.dot(x,cy,6.,c.card);s.dot(x,cy,4.6,if night(at){c.muted}else{c.amber});
-                s.label(&format!("{other}   {second}"),20.,y+124.,w,27.,c.ink,14.,Left,true);
+                for m in [a,b]{s.dot(arc(m).0,y+95.,3.,c.amber);}
+                s.label(&format!("{other}   {second}"),20.,y+123.,w,27.,c.ink,14.,Left,true);
+                let span=|n:f32|format!("{} h {:02}",n as i32/60,n as i32%60);
+                s.label(&format!("{}  {}",p.t("Jour","Day"),span(b-a)),20.,y+151.,w*0.5,24.,c.muted,13.,Left,false);
+                if let Some(next)=minutes(&v.tomorrow_sunrise){
+                    s.label(&format!("{}  {}",p.t("Nuit","Night"),span(1440.-b+next)),20.+w*0.5,y+151.,w*0.5,24.,c.muted,13.,Right,false);
+                }
             }
             _=>{}
         }
@@ -217,6 +231,15 @@ mod tests{
                 p.move_tile(m,src,dst);
                 assert_eq!(Plan::new(m,&p,&f,&o).targets(m,0).last().unwrap().1,src);
             }
+        }
+    }
+    #[test]fn removed_tiles_reflow_and_restore(){
+        let mut p=Prefs::default();let f=Frame::default();let o=Online::default();
+        for menu in [CPU,RAM,GPU,ALL]{
+            let original=Plan::new(menu,&p,&f,&o);let id=original.targets(menu,0)[0].1;p.remove(menu,id);
+            let plan=Plan::new(menu,&p,&f,&o);
+            assert!(plan.height<original.height);assert_eq!(plan.blocks[0].1,12);
+            assert!(p.restore_tiles(menu));assert_eq!(Plan::new(menu,&p,&f,&o).height,original.height);
         }
     }
     #[test]fn plans(){

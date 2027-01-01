@@ -75,7 +75,7 @@ impl App{
     }
     fn hit(&self,x:f32,y:f32)->Action{
         if self.page.as_ref().is_some_and(|s|y>=s.height as f32/s.scale-FOOT as f32){
-            return self.hits.iter().rev().filter(|h|matches!(h.action,Action::Settings|Action::Span(_)|Action::Pin|Action::Toggle))
+            return self.hits.iter().rev().filter(|h|matches!(h.action,Action::Settings|Action::Span(_)|Action::Pin|Action::Toggle|Action::EditTiles|Action::Restore|Action::NextCity))
                 .find(|h|h.contains(x,y)).map(|h|h.action).unwrap_or_default();
         }
         match action_at(&self.hits,x,y){Action::Tile(_)=>Action::None,a=>a}
@@ -90,7 +90,7 @@ impl App{
         let(x,y)=self.at(point);
         self.action_tip.hide();self.focus.down=self.hit(x,y);self.focus.focus=Action::None;
         let bottom=self.page.as_ref().map_or(0.,|s|s.height as f32/s.scale-FOOT as f32);
-        if x>=8.&&x<width(self.menu)as f32-8.&&y<bottom{
+        if !matches!(self.focus.down,Action::Remove(_))&&x>=8.&&x<width(self.menu)as f32-8.&&y<bottom{
             if let Some(&((top,_),src))=self.focus.targets.iter().find(|((a,b),_)|y>=*a&&y<*b){
                 self.focus.lift=Some(Lift{src,start:(x,y),offset:y-top,top,active:false,dest:None});
                 unsafe{SetCapture(self.popup);if GetCapture()!=self.popup{self.cancel_lift();}else{timer(self.popup,CHECK_DRAG,120);}}
@@ -185,6 +185,24 @@ impl App{
         if a==Action::None{self.paint_popup();return;}
         match a{
             Action::Go(id)=>self.pop(id,self.anchor,true),
+            Action::EditTiles=>{self.focus.editing=!self.focus.editing;self.paint_popup();}
+            Action::Remove(_)|Action::Restore=>{
+                let mut p=self.prefs;
+                if let Action::Remove(k)=a{
+                    if !self.focus.editing||self.focus.targets.len()<2||!self.focus.targets.iter().any(|t|t.1==k){return;}
+                    p.remove(self.menu,k);
+                }else{p.restore_tiles(self.menu);}
+                if p.save(){self.prefs=p;settings::synchronize_bar(p);}
+                self.focus.hot=Action::None;self.focus.focus=Action::None;self.focus.tile=None;self.paint_popup();
+            }
+            Action::NextCity=>{
+                let mut p=self.prefs;let n=p.places().count()as i32;
+                p[CityIndex]=(p[CityIndex]+1)%(n+1);
+                if p.save(){
+                    self.prefs=p;settings::synchronize_bar(p);self.generation+=1;self.online.network_changed();
+                    self.focus.scroll=0;self.fetch(false);self.paint_popup();self.paint_bar();
+                }
+            }
             Action::Toggle=>{
                 let mut p=self.prefs;p[Visible]^=1<<self.menu;
                 if p[Visible]==0{self.action(Action::Configure(1));return;}
@@ -202,8 +220,10 @@ impl App{
             Action::ResetMonth=>{self.focus.month=0;self.paint_popup();}
             Action::Pin=>{self.focus.pinned=!self.focus.pinned;self.paint_popup();}
             Action::Settings|Action::Configure(_)|Action::About=>{
+                let page=match a{Action::Configure(n)=>n,Action::About=>settings::ABOUT,_=>match self.menu{
+                    CPU=>2,RAM=>settings::MEMORY_PAGE,GPU=>3,NET=>4,DISK=>5,SENSOR|POWER=>7,
+                    WEATHER|ASTRO=>8,ALL=>settings::HELP,_=>0}};
                 self.close();
-                let page=match a{Action::Configure(n)=>n,Action::About=>settings::ABOUT,_=>0};
                 send(self.bar,OPEN,page,0);
             }
             Action::Quit=>send(self.bar,WM_CLOSE,0,0),
