@@ -47,7 +47,13 @@ Forecast data from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https
 
 ## Build and test
 
-On x64 Windows, use PowerShell 7, MSYS2 UCRT64, Rust with the GNU toolchain, Cargo, GCC and windres. Put the UCRT64 bin directory on PATH or set `MSYS2_UCRT64` to it. Run from the repository root.
+On x64 Windows, use MSYS2 UCRT64 with Rust, Cargo, GCC and windres installed. To compile the app without installing it, run this from the repository root in UCRT64.
+
+```sh
+cargo build --release --locked --manifest-path Sources/Cargo.toml
+```
+
+The default output is `Sources/target/release/Tars.exe`. To test the app and create the installer, open PowerShell 7 at the repository root. Put the UCRT64 bin directory on PATH or set `MSYS2_UCRT64` to it.
 
 ```powershell
 .\Sources\build\compiler.ps1
