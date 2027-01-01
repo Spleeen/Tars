@@ -177,6 +177,20 @@ impl Surface{
     }
     // A single filled path and stroke for the whole trace. The control points keep
     // extrema exact and the geometry inside the measured interval.
+    pub fn glyph_path(&self,start:(f32,f32),curves:&[[f32;6]],color:u32,weight:f32){
+        unsafe{
+            let Ok(path)=self.d2d.CreatePathGeometry()else{return};
+            let Ok(sink)=path.Open()else{return};
+            sink.BeginFigure(point(start.0,start.1),if weight==0.{D2D1_FIGURE_BEGIN_FILLED}else{D2D1_FIGURE_BEGIN_HOLLOW});
+            for &[a,b,d,e,x,y] in curves{
+                sink.AddBezier(&D2D1_BEZIER_SEGMENT{point1:point(a,b),point2:point(d,e),point3:point(x,y)});
+            }
+            sink.EndFigure(D2D1_FIGURE_END_OPEN);
+            if sink.Close().is_err(){return;}
+            if weight==0.{self.target.FillGeometry(&path,self.ink(color,1.),None);}
+            else{self.target.DrawGeometry(&path,self.ink(color,1.),weight,None);}
+        }
+    }
     pub fn segment(&self,a:(f32,f32),b:(f32,f32),ink:u32,width:f32){
         unsafe{self.target.DrawLine(point(a.0,a.1),point(b.0,b.1),self.ink(ink,1.),width,None);}
     }

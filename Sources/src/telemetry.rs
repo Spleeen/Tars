@@ -274,7 +274,8 @@ impl Collector{
             |(u32::from(p[Fan]==2||details)<<3)|(u32::from(details)<<4)|(u32::from(net)<<5);
         f.raw=sensors::sample(mask,adapter.as_ref().map(|r|(r.InterfaceIndex,r.InOctets,r.OutOctets)));
         if gpu{
-            self.graphics.supplement(&mut f,mask|if open==GPU&&p.on(GpuApps){256}else{0});
+            let need_apps=open==GPU&&p.on(GpuApps)||p.on(AlertGpu)&&!p.on(Privacy)&&p.rules.iter().any(|r|r.metric==3&&(f.gpu<0.||f.gpu>=r.level as f64));
+            self.graphics.supplement(&mut f,mask|if need_apps{256}else{0});
             if self.graphics.wants_driver(&f,mask,open==POWER){
                 let power_only=open==POWER&&f.gpu>=0.&&f.vram>=0.&&f.temp>0.&&f.fan>=0.&&f.rpm>=0.&&f.clock>=0.;
                 if let Some(other)=self.vendor.read(ms,mask,power_only){
@@ -334,11 +335,24 @@ impl Collector{
                 self.perf_next=ms+5000;
             }
             if matches!(open,CPU|RAM){(f.cache,f.total_procs,f.threads)=self.info;}
-            if open==RAM||p.apps(open){
+            // Collect private working sets and CPU deltas only while a matching rule is over its limit.
+            let mut context=[false;3];
+            if !p.on(Privacy)&&p.rules.iter().any(|r|r.valid()){
+                for rule in p.rules.iter().filter(|r|r.valid()&&r.metric<=3){
+                    let i=rule.metric as usize-1;
+                    context[i]|=[f.cpu,f.mem(),f.gpu][i]>=rule.level as f64;
+                }
+            }
+            if open==RAM||p.apps(open)||context.contains(&true){
                 if ms.saturating_sub(self.process.stamp)>=if fast{140}else{500}{let net=if open==NET{self.network.apps(&mut f)}else{HashMap::new()};self.process.update(ms,&f.gpu_pids,&net);}
                 if open==RAM&&self.process.grouped&&ms.saturating_sub(self.process.stamp)<600{
                     let bytes=self.process.rows.iter().map(|r|r.ram as f64).sum::<f64>();
                     if bytes>0.&&bytes<=f.ram{f.private_ram=bytes;}
+                }
+                if ms.saturating_sub(self.process.stamp)<600{
+                    for (i,id) in [CPU,RAM,GPU].into_iter().enumerate(){
+                        if context[i]{f.processes.extend(self.process.list(id,1));}
+                    }
                 }
                 f.ranking_ready=self.process.stamp>0&&(open==RAM||self.process.warm());
             }else if self.process.stamp!=0&&ms.saturating_sub(self.process.stamp)>30000{self.process=ProcessCache::default();}

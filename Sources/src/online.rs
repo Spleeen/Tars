@@ -28,10 +28,11 @@ fn https(host:&str,path:&str)->Option<String>{unsafe{
 #[derive(Default,Clone)]
 pub struct Weather {
     pub city:String,pub temp:f64,pub feels:f64,pub wind:f64,
-    pub gust:f64,pub uv_now:f64,pub uv:f64,pub sunrise:String,pub sunset:String,
+    pub gust:f64,pub uv_now:f64,pub sunrise:String,pub sunset:String,
+    pub solar:Vec<(i32,i32,i32)>,pub uv_curve:Vec<(i32,f32)>,pub latitude:Option<f64>,
     pub offset:Option<i32>,pub day_flags:Vec<Option<bool>>,pub next_snow:String,
     pub at:String,pub code:i32,pub daily_codes:Vec<i32>,pub hourly_codes:Vec<i32>,
-    pub rain_hours:usize,pub next_rain:String,pub tomorrow_sunrise:String,pub days:Vec<(String,f64,f64,f64)>,pub hours:Vec<(String,f64,f64)>
+    pub rain_hours:usize,pub next_rain:String,pub days:Vec<(String,f64,f64,f64)>,pub hours:Vec<(String,f64,f64)>
 }
 #[derive(Default,Clone)]
 struct Place { city:String, lat:String, lon:String, expires:u64 }
@@ -156,9 +157,10 @@ fn lookup(ms:u64,name:&str,en:bool)->Option<Place>{
 }
 fn forecast(place:&Place)->Option<Weather>{
     let (lat,lon)=(&place.lat,&place.lon);
-    let path=format!("/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,uv_index,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&hourly=temperature_2m,cloud_cover,weather_code,is_day,rain,showers,snowfall,precipitation_probability&forecast_days=7");
+    let path=format!("/v1/forecast?latitude={lat}&longitude={lon}&timezone=auto&current=temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,uv_index,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&past_days=1&hourly=uv_index,temperature_2m,cloud_cover,weather_code,is_day,rain,showers,snowfall,precipitation_probability&forecast_days=7");
     let weather=https("api.open-meteo.com",&path)?;
     let mut data=parse(&weather,place.city.clone())?;
+    data.latitude=lat.parse().ok();
     data.offset=member(&weather,"utc_offset_seconds").and_then(|v|v.parse::<i32>().ok()).filter(|s|s.unsigned_abs()<=50400);
     Some(data)
 }
@@ -211,22 +213,42 @@ fn parse(s:&str,city:String)->Option<Weather>{
     let value=|k:&str|number(member(cur,k)?);
     let at=member(cur,"time")?;
     if at.len()!=16||!at.is_ascii(){return None;}
-    let time=|k:&str|array(d,k).first().and_then(|s|s.get(11..16)).unwrap_or("—").to_string();
+    let dates=array(d,"time");
+    let today=dates.iter().position(|v|*v==&at[..10]).unwrap_or(0);
+    let time=|k:&str|array(d,k).get(today).and_then(|s|s.get(11..16)).unwrap_or("—").to_string();
     let mut v=Weather{city,at:at.into(),code:value("weather_code").unwrap_or(-1.)as i32,
-        tomorrow_sunrise:array(d,"sunrise").get(1).and_then(|t|t.get(11..16)).unwrap_or("—").into(),temp:value("temperature_2m")?,feels:value("apparent_temperature")?,
+        temp:value("temperature_2m")?,feels:value("apparent_temperature")?,
         wind:value("wind_speed_10m")?,gust:value("wind_gusts_10m").unwrap_or(-1.),uv_now:value("uv_index").unwrap_or(-1.),
-        uv:number(array(d,"uv_index_max").first()?).unwrap_or(-1.),
         sunrise:time("sunrise"),sunset:time("sunset"),..Default::default()};
     let lows=array(d,"temperature_2m_min");let highs=array(d,"temperature_2m_max");let probabilities=array(d,"precipitation_probability_max");
     let daily=array(d,"weather_code");
-    for(i,day)in array(d,"time").iter().take(7).enumerate(){
+    let rises=array(d,"sunrise");let sets=array(d,"sunset");
+    let minute=|iso:&str|->Option<i32>{
+        let h=iso.get(11..13)?.parse::<i32>().ok()?;let m=iso.get(14..16)?.parse::<i32>().ok()?;
+        ((0..24).contains(&h)&&(0..60).contains(&m)).then_some(h*60+m)
+    };
+    for (i,date) in dates.iter().enumerate(){
+        if let Some((a,b))=rises.get(i).and_then(|t|minute(t)).zip(sets.get(i).and_then(|t|minute(t))){
+            if b>a&&date.len()==10{v.solar.push((i as i32-today as i32,a,b));}
+        }
+    }
+    for(i,day)in dates.iter().enumerate().skip(today).take(7){
         if day.len()!=10||!day.is_ascii(){continue;}
         v.daily_codes.push(daily.get(i).and_then(|x|x.parse().ok()).unwrap_or(-1));
         v.days.push((day.to_string(),number(lows.get(i)?)?,number(highs.get(i)?)?,number(probabilities.get(i)?).unwrap_or(-1.)));
     }
     let temperatures=array(h,"temperature_2m");let clouds=array(h,"cloud_cover");
     let daylight=array(h,"is_day");let snow=array(h,"snowfall");let codes=array(h,"weather_code");let rain=array(h,"rain");let showers=array(h,"showers");let chance=array(h,"precipitation_probability");
+    let uv=array(h,"uv_index");
     for(i,hour)in array(h,"time").iter().enumerate(){
+        if let Some(index)=dates.iter().position(|day|Some(*day)==hour.get(..10)){
+            let delta=index as i32-today as i32;
+            if delta.abs()<=1{
+                if let Some((m,u))=minute(hour).zip(uv.get(i).and_then(|x|number(x)).filter(|u|*u>=0.)){
+                    v.uv_curve.push((delta*1440+m,u as f32));
+                }
+            }
+        }
         if *hour<=at||hour.len()!=16||!hour.is_ascii(){continue}
         let amount=|items:&[&str]|items.get(i).and_then(|s|number(s)).unwrap_or(0.);
         if chance.get(i).and_then(|s|number(s)).is_some()&&rain.get(i).and_then(|s|number(s)).is_some()&&showers.get(i).and_then(|s|number(s)).is_some(){v.rain_hours+=1;}
@@ -306,6 +328,7 @@ mod tests{
         unsafe{windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null_mut(),0);}
         let city=lookup(0,"Paris",true).expect("city");
         let v=forecast(&city).expect("forecast");
+        assert!(v.uv_curve.len()>=70&&v.solar.len()>=3&&v.days[0].0==v.at[..10]);
         assert!(v.offset.is_some()&&v.day_flags.iter().all(Option::is_some)&&v.hourly_codes.iter().all(|&x|x>=0));
         assert!(v.temp.is_finite()&&v.hours.len()>=6&&v.days.len()==7&&v.gust>=0.&&v.uv_now>=0.);
         unsafe{windows_sys::Win32::System::Com::CoUninitialize();}

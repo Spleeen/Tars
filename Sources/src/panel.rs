@@ -155,7 +155,7 @@ impl Plan{
                     if id==WEATHER{add(Forecast,168);if !data.hours.is_empty(){add(Hours,92);}
                         if !data.days.is_empty(){add(Days,36+34*data.days.len().saturating_sub(1).min(5)as i32);}
                     }
-                    add(Light,188);
+                    add(Light,244);
                 }else{add(Info(if !p.on(Location){p.t("Localisation désactivée","Location disabled")}else if online.blocked{p.t("Activer la localisation Windows  →","Enable Windows location  →")}else if online.no_position{p.t("Position indisponible. Choisir une ville  →","Location unavailable. Choose a city  →")}else if online.failed_weather{p.t("Prévisions indisponibles","Forecast unavailable")}else{p.t("Recherche des prévisions…","Fetching forecast…")}),50);}
             }
             ALL=>{
@@ -339,12 +339,18 @@ impl<'a> Panel<'a>{
                 s.label(name,x,baseline,w*0.5-59.,20.,c.muted,12.5,Left,false);
                 s.label(&p.small_pct(val),x+w*0.5-59.,baseline,47.,20.,c.ink,12.5,Right,true);
             }
-            let mut pieces=Vec::new();
-            if p.on(Frequency){pieces.push(p.freq(f.mhz));}
-            if p.on(CpuTemp)&&f.ct>=0.{pieces.push(p.degree(f.ct));}
-            s.label(&pieces.join("     "),20.,baseline+20.,w,20.,c.ink,12.5,Center,true);
+            for (j,(name,val)) in [(p.t("Fréquence","Clock"),if p.on(Frequency)&&f.mhz>0.{p.freq(f.mhz)}else{String::new()}),
+                (p.t("Température","Temperature"),if p.on(CpuTemp)&&f.ct>=0.{p.degree(f.ct)}else{String::new()})].into_iter().enumerate(){
+                if val.is_empty(){continue;}
+                let x=20.+j as f32*(w*0.5+12.);
+                s.label(name,x,baseline+20.,w*0.5-64.,20.,c.muted,11.5,Left,false);
+                s.label(&val,x+w*0.5-71.,baseline+20.,59.,20.,c.ink,11.5,Right,true);
+            }
         }else if id==SENSOR{
-            s.label(&format!("GPU   {}         CPU   {}",p.degree(if p.on(GpuTemp){f.temp}else{-1.}),p.degree(if p.on(CpuTemp){f.ct}else{-1.})),20.,baseline,w,18.,c.ink,12.,Left,true);
+            let mut labels=Vec::new();
+            if p.on(GpuTemp)&&f.temp>0.{labels.push(format!("GPU   {}",p.degree(f.temp)));}
+            if p.on(CpuTemp)&&f.ct>0.{labels.push(format!("CPU   {}",p.degree(f.ct)));}
+            s.label(&labels.join("         "),20.,baseline,w,18.,c.ink,12.,Left,true);
         }
         if !p.on(Tooltips){return;}
         if let Some((x2,y2))=self.state.pointer.filter(|&(x2,y2)|x2>=gx&&x2<=gx+gw&&y2>=gy&&y2<=gy+tall){

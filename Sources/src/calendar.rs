@@ -63,11 +63,19 @@ impl Panel<'_>{
             s.label(&p.pct(moon()),20.,y+33.,w-96.,44.,c.ink,30.,Left,true);
             s.label(name,20.,y+80.,w-90.,28.,c.muted,14.,Left,false);
             let x=w-36.;let cy=y+65.;
-            s.dot(x,cy,40.,c.track);
-            let k=(std::f64::consts::TAU*phase).cos()as f32;
-            for i in -80..80{
-                let dy=i as f32*0.5+0.25;let dx=(1600.-dy*dy).sqrt();
-                s.fill(if phase<0.5{x+k*dx}else{x-dx},cy+dy-0.25,dx*(1.-k),0.66,c.ink,0.);
+            let lit=if c.dark{0xffedc8}else{0xfff0cc};
+            let shadow=if c.dark{0x404160}else{0x3e4263};
+            s.dot(x,cy,42.,mix(c.card,c.secondary(),22));s.dot(x,cy,40.,shadow);
+            let d=if phase<0.5{1.}else{-1.};
+            let k=(std::f64::consts::TAU*phase).cos()as f32*d;
+            let side=|scale:f32,sign:f32|[
+                [x+22.09*scale,cy-40.*sign,x+40.*scale,cy-22.09*sign,x+40.*scale,cy],
+                [x+40.*scale,cy+22.09*sign,x+22.09*scale,cy+40.*sign,x,cy+40.*sign]
+            ];
+            let outer=side(d,1.);let inner=side(k,-1.);
+            s.glyph_path((x,cy-40.),&[outer[0],outer[1],inner[0],inner[1]],lit,0.);
+            for (dx,dy,r) in [(-18.,-13.,7.),(8.,16.,6.),(19.,-8.,4.),(-16.,7.,3.),(2.,-26.,3.)]{
+                s.opacity(x+dx-r,cy+dy-r,2.*r,2.*r,shadow,r,0.12);
             }
             return
         }
@@ -146,77 +154,118 @@ impl Panel<'_>{
                 }
             }
             Block::Light=>{
-                let minutes=|s:&str|{let(h,m)=s.split_once(':')?;let n=h.parse::<u32>().ok()?*60+m.parse::<u32>().ok()?;(n<1440).then_some(n as f32)};
-                let (Some(a),Some(b),Some(t))=(minutes(&v.sunrise),minutes(&v.sunset),minutes(at))else{
+                let Some(t)=clock_minute(at)else{return};
+                let now=if clock_minute(v.at.get(11..16).unwrap_or("")).is_some_and(|last|last-t>720){t+1440}else{t};
+                let Some(&(_,a,b))=v.solar.iter().find(|r|r.0==now/1440)else{
                     self.head(p.t("Soleil","Sun"),"—");return
                 };
-                if b<=a{return;}
-                let dark=night(at);
-                let next=if t<a{&v.sunrise}else if t<b{&v.sunset}else{&v.tomorrow_sunrise};
-                let moon=c.secondary();
-                let (phase,ink)=if dark{(p.t("Nuit","Night"),moon)}else{(p.t("Jour","Day"),c.amber)};
-                let dial=|x:f32,cy:f32,r:f32,is_night:bool|{
-                    if is_night{
-                        s.dot(x,cy,r,moon);s.dot(x+r*0.42,cy-r*0.35,r*0.88,c.card);
-                        s.dot(x+r*0.66,cy-r*0.6,r*0.14,moon);
-                    }else{
-                        s.dot(x,cy,r*0.62,c.amber);
-                        for i in 0..8{let m=i as f32*std::f32::consts::FRAC_PI_4;
-                            s.dot(x+m.cos()*r,cy+m.sin()*r,r*0.12,c.amber);}
-                    }
+                let dusk=c.secondary();let sun=c.amber;
+                let x=|m:i32|20.+w*0.5+(m-now)as f32*w/1440.;
+                let horizon=y+78.;
+                let altitude=|m:i32|{
+                    let (_,r,set)=v.solar.iter().find(|q|q.0==m.div_euclid(1440)).copied().unwrap_or((0,a,b));
+                    let m=m.rem_euclid(1440)as f32;
+                    let noon=(r+set)as f32*0.5;let half=(set-r)as f32*0.5;
+                    let k=std::f32::consts::PI/720.;
+                    let base=(half*k).cos();
+                    let height=((m-noon)*k).cos()-base;
+                    horizon-32.*height/(if height>0.{1.-base}else{1.+base}).max(0.35)
                 };
-                dial(33.,y+28.,11.5,dark);
-                s.label(phase,55.,y+6.,w-103.,25.,c.ink,18.,Left,true);
-                if minutes(next).is_some(){
-                    s.label(&format!("{} {next}",p.t("Jusqu’à","Until")),55.,y+29.,w-103.,18.,c.muted,12.,Left,false);
+                let dawn=p.t("Aube","Dawn");let rise=p.t("Lever","Sunrise");
+                let set=p.t("Coucher","Sunset");let evening=p.t("Crépuscule","Dusk");
+                let mut events=Vec::with_capacity(6);
+                for &(day,r,sunset) in &v.solar{
+                    let margin=v.latitude.and_then(|lat|civil_margin(lat,&v.at,day));
+                    let mut mark=|m:i32,label:&str,color:u32|{
+                        let n=1440*day+m;
+                        if (-720..720).contains(&(n-now)){events.push((n,label.to_owned(),color));}
+                    };
+                    if let Some(span)=margin{mark(r-span,dawn,dusk);}
+                    mark(r,rise,sun);mark(sunset,set,sun);
+                    if let Some(span)=margin{mark(sunset+span,evening,dusk);}
                 }
-                if v.uv>=0.{s.label(&format!("UV max  {:.0}",v.uv),20.+w-82.,y+11.,82.,24.,uv_color(c,v.uv,c.muted),12.,Right,true);}
-                let arc=|m:f32|{
-                    let q=if m<a{(m-a)/a.max(1.)*0.5}else if m>b{1.+(m-b)/(1440.-b)*0.5}else{(m-a)/(b-a)};
-                    (20.+w*m/1440.,y+95.-26.*(q*std::f32::consts::PI).sin())
-                };
-                let horizon=y+95.;
+                events.sort_by_key(|e|e.0);
+                s.label(p.t("Soleil","Sun"),20.,y+7.,90.,24.,c.ink,15.,Left,true);
+                s.label(at,20.,y+7.,w,24.,c.ink,14.,Center,true);
+                s.label("24 h",20.,y+7.,w,24.,c.muted,12.,Right,false);
                 s.fill(20.,horizon,w,1.,c.track,0.);
-                for (start,end,color) in [(0.,a,moon),(a,b,c.amber),(b,1440.,moon)]{
-                    let n=(((end-start)/15.).ceil()as usize).max(4);
-                    let pts:Vec<_>=(0..=n).map(|i|arc(start+(end-start)*i as f32/n as f32)).collect();
-                    s.trace(&pts,horizon,color,0.12,2.4,None);
+                for i in -2..=2{
+                    let cx=x(now+360*i);
+                    s.fill(cx,horizon-2.,1.,5.,c.muted,0.);
                 }
-                let marks=solar_labels(arc(a).0,arc(b).0,w);
-                for ((m,up,time),cx) in [(a,true,&v.sunrise),(b,false,&v.sunset)].into_iter().zip(marks){
-                    let x=arc(m).0;
-                    s.trace(&[(x,horizon+4.),(x,horizon+11.),(cx,horizon+24.)],horizon+24.,c.muted,0.,1.,None);
-                    s.dot(x,horizon,3.,c.amber);
-                    let (u,h)=(cx-23.,y+136.);
-                    s.dot(u,h,5.5,c.amber);s.fill(u-6.,h,12.,6.,c.card,0.);
-                    s.fill(u-9.,h,18.,1.5,c.amber,0.75);
-                    let dir=if up{-1.}else{1.};let yy=h-10.;
-                    s.trace(&[(u-2.8,yy-dir),(u,yy+dir*1.6),(u+2.8,yy-dir)],yy,c.amber,0.,1.5,None);
-                    s.label(time,cx-8.,y+121.,48.,23.,c.ink,14.,Left,true);
+                s.fill(x(now)-0.5,y+35.,1.,82.,c.track,0.);
+                // Split at the actual horizon crossings. No vertical offset between markers and curve.
+                let mut times:Vec<i32>=((now-720)..=(now+720)).step_by(12).collect();
+                times.extend(events.iter().map(|e|e.0));times.sort_unstable();times.dedup();
+                let mut pts=vec![];
+                for &m in &times{
+                    let point=(x(m),altitude(m));pts.push(point);
+                    if (point.1-horizon).abs()<0.01||m==now+720{
+                        if pts.len()>1{
+                            let color=if pts[pts.len()/2].1<horizon{sun}else{dusk};
+                            s.trace(&pts,horizon,color,0.10,2.,None);
+                        }
+                        pts.clear();pts.push(point);
+                    }
                 }
-                let (x,cy)=arc(t);
-                s.dot(x,cy,6.4,c.card);s.dot(x,cy,4.7,ink);
-                let day=(b-a) as u32;
-                let darkness=1440-day;
-                s.fill(20.,y+150.,w,3.,moon,1.5);
-                s.fill(arc(a).0,y+150.,w*(b-a)/1440.,3.,c.amber,1.5);
-                s.dot(arc(t).0,y+151.5,3.3,c.ink);
-                s.label(&format!("{}  {}",p.t("Jour","Day"),solar_duration(day)),20.,y+156.,w*0.5,23.,c.amber,12.5,Left,true);
-                s.label(&format!("{}  {}",p.t("Nuit","Night"),solar_duration(darkness)),20.+w*0.5,y+156.,w*0.5,23.,moon,12.5,Right,true);
+                let count=events.len().max(1)as f32;
+                for (i,(m,name,color)) in events.iter().enumerate(){
+                    let (u,v)=(x(*m),altitude(*m));
+                    s.dot(u,v,3.8,c.card);s.dot(u,v,2.7,*color);
+                    let col=20.+w*i as f32/count;
+                    s.label(name,col,y+118.,w/count,17.,*color,11.5,Center,false);
+                    s.label(&solar_clock(*m),col,y+135.,w/count,19.,c.ink,13.,Center,true);
+                }
+                s.dot(x(now),altitude(now),6.,c.card);
+                s.dot(x(now),altitude(now),4.4,if altitude(now)<horizon{sun}else{dusk});
+                if v.uv_curve.is_empty(){return;}
+                let peak=v.uv_curve.iter().filter(|(m,_)|(*m-now).abs()<=720).map(|p|p.1).fold(0.,f32::max);
+                let uv_y=|value:f32|y+230.-32.*value/peak.max(3.);
+                let title=if v.uv_now>=0.{format!("{}  {:.0}",p.t("Indice UV","UV index"),v.uv_now)}else{"UV".into()};
+                s.label(&title,20.,y+163.,w,23.,uv_color(c,v.uv_now,c.ink),14.,Left,true);
+                s.label(&format!("Max  {peak:.0}"),20.,y+163.,w,23.,uv_color(c,peak as f64,c.muted),12.,Right,true);
+                s.fill(x(now)-0.5,y+190.,1.,42.,c.track,0.);
+                s.clip(20.,y+189.,w,49.);
+                let mut here=None;
+                for pair in v.uv_curve.windows(2){
+                    let ((m,u),(n,v))=(pair[0],pair[1]);
+                    if n<now-720||m>now+720||n-m!=60{continue;}
+                    let ink=uv_color(c,((u+v)/2.)as f64,c.muted);
+                    let mut line=vec![(x(m),uv_y(u))];
+                    if m<=now&&now<n{
+                        let cy=uv_y(u+(v-u)*(now-m)as f32/60.);
+                        if m<now{line.push((x(now),cy));}
+                        here=Some(cy);
+                    }
+                    line.push((x(n),uv_y(v)));s.trace(&line,y+230.,ink,0.14,2.,None);
+                }
+                if let Some(cy)=here{s.dot(x(now),cy,5.,c.card);s.dot(x(now),cy,3.5,c.ink);}
+                s.unclip();
             }
             _=>{}
         }
     }
 }
-// Garder les deux repères lisibles même lorsque le jour ne dure que quelques heures.
-fn solar_duration(minutes:u32)->String{format!("{:02}:{:02}",minutes/60,minutes%60)}
-fn solar_labels(rise:f32,set:f32,width:f32)->[f32;2]{
-    let first=20.+52.;
-    let last=20.+width-52.;
-    let (a,b)=(rise.max(first),set.min(last));
-    if b-a>=108.{return [a,b];}
-    let mid=((rise+set)*0.5).clamp(first+54.,last-54.);
-    [mid-54.,mid+54.]
+fn clock_minute(value:&str)->Option<i32>{
+    let(h,m)=value.split_once(':')?;
+    let (h,m)=(h.parse::<i32>().ok()?,m.parse::<i32>().ok()?);
+    ((0..24).contains(&h)&&(0..60).contains(&m)).then_some(h*60+m)
+}
+fn solar_clock(n:i32)->String{let t=n.rem_euclid(1440);format!("{:02}:{:02}",t/60,t%60)}
+// NOAA solar declination and hour angles. Civil twilight is at -6 degrees.
+// Anchor the interval to the provider's local sunrise and sunset.
+fn civil_margin(latitude:f64,date:&str,delta:i32)->Option<i32>{
+    let year=date.get(..4)?.parse::<i32>().ok()?;
+    let month=date.get(5..7)?.parse::<i32>().ok()?;
+    if !(1..=12).contains(&month){return None;}
+    let n=date.get(8..10)?.parse::<i32>().ok()?+delta+(1..month).map(|m|days_in_month(year,m)).sum::<i32>();
+    let g=std::f64::consts::TAU*(n-1)as f64/(337+days_in_month(year,2))as f64;
+    let d=0.006918-0.399912*g.cos()+0.070257*g.sin()-0.006758*(2.*g).cos()
+        +0.000907*(2.*g).sin()-0.002697*(3.*g).cos()+0.00148*(3.*g).sin();
+    let lat=latitude.to_radians();
+    let angle=|h:f64|((h.to_radians().sin()-lat.sin()*d.sin())/(lat.cos()*d.cos())).acos().to_degrees();
+    let m=(angle(-6.)-angle(-0.833))*4.;
+    (m.is_finite()&&m>0.).then(||m.round()as i32)
 }
 fn days_in_month(y:i32,m:i32)->i32{
     match m{2=>28+i32::from(y%4==0&&(y%100!=0||y%400==0)),4|6|9|11=>30,_=>31}
@@ -228,17 +277,11 @@ fn weekday(y:i32,m:i32,d:i32)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
-    #[test]fn solar_clock_uses_two_digits(){
-        assert_eq!(solar_duration(525),"08:45");
-        assert_eq!(solar_duration(915),"15:15");
-        assert_eq!(solar_duration(5),"00:05");
-    }
-    #[test]fn solar_events_stay_on_the_chart(){
-        assert_eq!(solar_labels(120.,240.,300.),[120.,240.]);
-        for w in [276.,300.]{for (rise,set) in [(21.,33.),(160.,161.),(w,w+18.),(20.,w+20.)]{
-            let [a,b]=solar_labels(rise,set,w);
-            assert!(a>=72.&&b<=w-32.&&b-a>=108.);
-        }}
+    #[test]fn solar_window_crosses_midnight(){
+        assert_eq!(solar_clock(-5),"23:55");assert_eq!(solar_clock(1444),"00:04");
+        assert_eq!(clock_minute("24:00"),None);
+        assert!((29..=41).contains(&civil_margin(46.,"2027-01-01",0).unwrap()));
+        assert!(civil_margin(89.,"2027-06-21",0).is_none());
     }
     #[test]fn dates(){assert_eq!(days_in_month(2000,2),29);assert_eq!(days_in_month(2100,2),28);assert_eq!(weekday(2026,12,28),0);}
     #[test]fn tile_drag_keeps_pointer_and_respects_bounds(){

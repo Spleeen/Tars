@@ -89,7 +89,7 @@ pub fn stop()->bool{unsafe{
     let mut name=[0u16;32768];let mut len=name.len()as u32;
     let ok=QueryFullProcessImageNameW(handle,0,name.as_mut_ptr(),&mut len)!=0&&
         same(Path::new(&String::from_utf16_lossy(&name[..len as usize])),&install_path())&&
-        PostMessageW(window,WM_CLOSE,0,0)!=0&&WaitForSingleObject(handle,6000)==WAIT_OBJECT_0;
+        PostMessageW(window,WM_CLOSE,0,0)!=0&&WaitForSingleObject(handle,15000)==WAIT_OBJECT_0;
     CloseHandle(handle);ok
 }}
 fn start()->bool{

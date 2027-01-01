@@ -95,9 +95,11 @@ pub fn fixture(en:bool,empty:bool)->(Prefs,Frame,History,Online){
         f.activity[2]=f.cpu*0.57;f.read[2]=f.rx*22.;f.write[2]=f.tx*8.;
         record(&mut h,&f,&p);
     }
-    a.weather=Some(Weather{city:"Paris".into(),temp:16.5,feels:15.8,wind:12.,gust:25.,uv_now:2.,uv:4.,
+    a.weather=Some(Weather{city:"Paris".into(),temp:16.5,feels:15.8,wind:12.,gust:25.,uv_now:2.,
+        latitude:Some(48.9),solar:vec![(-1,444,1184),(0,446,1182),(1,448,1180)],
+        uv_curve:(-24i32..48).map(|h|(h*60,4.*((h.rem_euclid(24)as f32-13.)*0.29).cos().max(0.))).collect(),
         offset:None,day_flags:vec![],next_snow:String::new(),code:2,daily_codes:vec![2,3,61,1,80,3,2],hourly_codes:vec![1,2,3,3,61,61],
-        at:"2026-10-01T09:45".into(),rain_hours:144,next_rain:"2026-10-01T14:00".into(),tomorrow_sunrise:"07:28".into(),
+        at:"2026-10-01T09:45".into(),rain_hours:144,next_rain:"2026-10-01T14:00".into(),
         sunrise:"07:26".into(),sunset:"19:42".into(),
         days:(1..=7).map(|d|(format!("2026-10-{d:02}"),d as f64+5.,18.+(d%3)as f64,10.*d as f64)).collect(),
         hours:(10..24).map(|t|(format!("{t:02}:00"),17.+(t%4)as f64,25.)).collect()});

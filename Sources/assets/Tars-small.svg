@@ -1,24 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
-<!-- Tars - Signal de télémétrie sur quatre modules - 01/01/2027 - Nicolas Richard -->
+<!-- Tars - Quatre modules articulés, viseur et signal de charge - 01/01/2027 - Nicolas Richard -->
 <defs>
- <linearGradient id="frame" x1="0" y1="0" x2="0.35" y2="1">
-  <stop stop-color="#455668"/><stop offset="1" stop-color="#101827"/>
+ <linearGradient id="titanium" x1="0" y1="0" x2="0.5" y2="1">
+  <stop stop-color="#f2f6f7"/><stop offset=".23" stop-color="#b1bcc3"/><stop offset=".65" stop-color="#73818b"/><stop offset="1" stop-color="#344354"/>
  </linearGradient>
- <linearGradient id="face" x1="0" y1="0" x2="0.4" y2="1">
-  <stop stop-color="#253447"/><stop offset="1" stop-color="#08111f"/>
- </linearGradient>
- <linearGradient id="signal">
-  <stop stop-color="#16c8bc"/><stop offset=".48" stop-color="#5fffbe"/><stop offset="1" stop-color="#ceff8a"/>
+ <linearGradient id="edge">
+  <stop stop-color="#899ba8"/><stop offset=".24" stop-color="#425161"/><stop offset="1" stop-color="#172638"/>
  </linearGradient>
 </defs>
-<rect x="3" y="3" width="122" height="122" rx="31" fill="url(#frame)"/>
-<rect x="5" y="5" width="118" height="117" rx="29" fill="url(#face)"/>
-<g fill="#91dace" opacity=".14">
- <rect x="20" y="55" width="19" height="42" rx="5"/>
- <rect x="43" y="24" width="19" height="73" rx="5"/>
- <rect x="66" y="39" width="19" height="58" rx="5"/>
- <rect x="89" y="64" width="19" height="33" rx="5"/>
-</g>
-<path d="M17 69 H36 L51 35 L67 88 L79 57 L88 69 H108" fill="none" stroke="url(#signal)" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="10" y="30" width="25" height="90" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M30 32v86h4V32Z" fill="url(#edge)"/>
+<rect x="37" y="6" width="25" height="109" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M57 8v105h4V8Z" fill="url(#edge)"/>
+<rect x="64" y="6" width="25" height="109" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M84 8v105h4V8Z" fill="url(#edge)"/>
+<rect x="91" y="16" width="25" height="88" rx="2" fill="url(#titanium)" stroke="#101c29" stroke-width="2.5"/><path d="M111 18v84h4V18Z" fill="url(#edge)"/>
+<rect x="36" y="24" width="52" height="22" rx="2" fill="#121d28"/>
+<path d="M39 36 H49 L55 29 L62 42 L69 33 L74 36 H84" fill="none" stroke="#44ffd4" stroke-linejoin="round" stroke-width="6"/>
 
 </svg>

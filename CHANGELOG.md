@@ -1,5 +1,13 @@
 # Release notes
 
+## 3.9.0.0 - 01/01/2027
+
+- Follow the next sunrise, sunset and civil twilight on a moving solar curve. The hourly UV forecast shares its centered time axis.
+- Read wind, snow and nighttime conditions from new weather symbols. Panels sample the visible Windows taskbar tint when you choose Match the taskbar.
+- Drag a preset to the top of Alerts or select **+** to create your own rule. Load notifications can show the busiest app and its measured usage.
+- Find the redesigned four-part Tars icon and a clearer About page.
+- Keep sampling CPU load when other programs are using all cores. Hide empty sensor labels when readings are unavailable.
+
 ## 3.8.0.0 - 01/01/2027
 
 - Tell rain from snow at a glance, including at night. Check gusts and UV on the taskbar and follow daylight in the selected location.

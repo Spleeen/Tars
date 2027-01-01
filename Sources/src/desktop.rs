@@ -98,7 +98,49 @@ fn surface(s:&mut Option<Surface>,w:i32,h:i32,dpi:u32,transparent:bool)->Option<
 fn action_at(hits:&[Hit],x:f32,y:f32)->Action{
     hits.iter().rev().find(|hit|hit.contains(x,y)).map(|hit|hit.action).unwrap_or_default()
 }
+// Sample a single, icon-free strip of the visible shell at panel opening.
+// Discard the bitmap immediately. No pixel capture during the sampling loop.
+fn taskbar_tint(shell:HWND,bar:HWND)->Option<u32>{unsafe{
+    if shell.is_null()||bar.is_null()||IsWindowVisible(shell)==0{return None;}
+    let rect=strip::bounds(bar);let bounds=strip::bounds(shell);
+    let w=(rect.right-rect.left).min(160);
+    let x=rect.left+(rect.right-rect.left-w)/2;
+    let y=rect.top+2;
+    if w<20||y<bounds.top||y>=bounds.bottom||x<bounds.left||x+w>bounds.right{return None;}
+    let hit=WindowFromPoint(POINT{x:x+w/2,y});
+    if hit!=bar&&GetAncestor(hit,GA_ROOT)!=shell{return None;}
+    let screen=GetDC(null_mut());if screen.is_null(){return None;}
+    let dc=CreateCompatibleDC(screen);let image=CreateCompatibleBitmap(screen,w,1);
+    let mut samples=vec![];
+    if !dc.is_null()&&!image.is_null(){
+        let old=SelectObject(dc,image);
+        if BitBlt(dc,0,0,w,1,screen,x,y,SRCCOPY)!=0{
+            for i in (0..w).step_by(5){let v=GetPixel(dc,i,0);if v!=0xffffffff{samples.push(rgb(v));}}
+        }
+        SelectObject(dc,old);
+    }
+    if !image.is_null(){DeleteObject(image);}
+    if !dc.is_null(){DeleteDC(dc);}
+    ReleaseDC(null_mut(),screen);
+    samples.sort_by_key(|&c|brightness(c));
+    samples.get(samples.len()/2).copied()
+}}
+fn brightness(c:u32)->u32{((c>>16)*21+((c>>8)&255)*72+(c&255)*7)/100}
 impl App{
+    fn match_bar(&mut self){
+        if self.prefs[Appearance]!=3||self.palette.high{return;}
+        let Some(tint)=taskbar_tint(self.hooks.shell,self.bar)else{return};
+        let dark=brightness(tint)<135;
+        let mut c=Theme::new(&self.prefs,dark);
+        self.style=c;
+        let level=brightness(tint);
+        let shade=if dark{if level>55{50}else{8}}else if level<211{64}else{10};
+        c.bg=mix(tint,c.bg,shade);
+        c.card=mix(c.bg,c.ink,if dark{5}else{3});
+        c.line=mix(c.bg,c.ink,17);c.track=mix(c.bg,c.ink,24);
+        c.muted=mix(c.ink,c.bg,24);
+        self.palette=c;
+    }
     fn new(bar:HWND,popup:HWND,p:Prefs)->Option<Self>{
         let worker=Worker::new(bar)?;
         let taskbar=unsafe{RegisterWindowMessageW(wide("TaskbarCreated").as_ptr())};
@@ -273,7 +315,7 @@ impl App{
             let mut enabled=1u32;let mut size=4;
             RegGetValueW(HKEY_CURRENT_USER,crate::wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").as_ptr(),crate::wide("EnableTransparency").as_ptr(),RRF_RT_REG_DWORD,null_mut(),(&mut enabled as *mut u32).cast(),&mut size);
             let(mut opacity,mut flags)=(0,0);
-            if enabled==0{255}else if GetLayeredWindowAttributes(self.hooks.shell,null_mut(),&mut opacity,&mut flags)!=0&&flags&LWA_ALPHA!=0{opacity.max(228)}else{244}
+            if enabled==0{255}else if GetLayeredWindowAttributes(self.hooks.shell,null_mut(),&mut opacity,&mut flags)!=0&&flags&LWA_ALPHA!=0{opacity.max(222)}else{238}
         }};
         let tip=(self.anchor.x-x).clamp(px(18,dpi),width-px(18,dpi));
         let shape=(width,height,tip,bottom,alpha,dpi);
@@ -302,6 +344,7 @@ impl App{
         self.online.expire(tick());
         if matches!(id,WEATHER|ASTRO)&&self.online.no_position{self.online.next_weather=0;self.online.no_position=false;self.online.failed_weather=false;}
         self.menu=id;self.anchor=anchor;
+        self.match_bar();
         let title=self.frame.title(id,&self.prefs);
         unsafe{SetWindowTextW(self.popup,wide(title).as_ptr());}
         frame(self.popup,self.palette.dark,false);plain_outline(self.popup);
@@ -411,7 +454,7 @@ impl App{
             notification(self.bar,&self.prefs,NIM_MODIFY,None);
         }
         self.palette=Theme::new(&self.prefs,self.prefs.dark(true));
-        self.style=Theme::new(&self.prefs,system_dark(false));
+        self.style=Theme::new(&self.prefs,system_dark(false));self.match_bar();
         frame(self.popup,self.palette.dark,false);plain_outline(self.popup);
         self.paint_bar();self.paint_popup();
     }

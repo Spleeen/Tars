@@ -1,4 +1,5 @@
 // Tars - Contenu bilingue des réglages - 01/01/2027 - Nicolas Richard
+const SS_OWNERDRAW:u32=0x000d;
 impl Dialog{
     fn form(&mut self){
         let p=self.draft;let t=|a,b|p.t(a,b);
@@ -76,20 +77,24 @@ impl Dialog{
                 let rows=p.rules.iter().enumerate().filter(|(_,r)|r.valid()).collect::<Vec<_>>();
                 let n=rows.len();
                 if !self.editing{
-                    self.button(t("Tester","Test"),TEST_ALERT,self.width-304,23,86);
-                    self.button(t("Notifications Windows","Windows notifications"),NOTIFICATIONS,self.width-210,23,186);
+                    self.button(t("Tester","Test"),TEST_ALERT,self.width-326,23,74);
+                    self.button(t("Notifications Windows","Windows notifications"),NOTIFICATIONS,self.width-244,23,176);
+                    if n<MAX_RULES{self.button(t("Ajouter une alerte","Add an alert"),RULE_NEW,self.width-58,23,34);}
                     if self.first_rule>=n{self.first_rule=0;}
                     let first=self.first_rule;
                     for &(i,rule) in rows.iter().skip(first).take(6){self.alert_row(*rule,RULE_FIRST+i as i32,false);}
                     if n>0{self.y+=5;}
-                    if n<MAX_RULES{self.button(t("+   Ajouter une alerte","+   Add an alert"),RULE_NEW,212,self.y,186);}
+                    if n==0{
+                        self.add("Static",t("Glisse un modèle ici ou utilise +","Drag a preset here or use +"),Kind::DropZone,RULE_DROP,212,self.y,self.inner(),56,SS_OWNERDRAW);
+                        self.y+=58;
+                    }
                     if n>6{
                         if first>0{self.button(t("Précédent","Previous"),RULE_PREV,self.width-136,self.y,112);}
                         if first+6<n{self.button(t("Suivant","Next"),RULE_NEXT,self.width-136,self.y,112);}
                     }else if n<6{
                         let presets=SUGGESTIONS.iter().enumerate().filter(|(_,rule)|!rows.iter().any(|(_,v)|v.metric==rule.metric));
                         if presets.clone().next().is_some(){
-                            self.y+=54;self.heading(t("Modèles","Presets"));
+                            self.y+=14;self.heading(t("Modèles","Presets"));
                             for(i,&rule)in presets.take(6-n){self.alert_row(rule,RULE_PRESET+i as i32,true);}
                         }
                     }
@@ -141,19 +146,13 @@ impl Dialog{
                 self.hint(t("L’ordre reprend celui des indicateurs de la barre. Pour afficher le groupe, coche Vue combinée dans Indicateurs.","The group follows the taskbar order. Select Combined under Indicators to show it."),3);
             }
             ABOUT=>{
-                self.icon=icon(px(84,self.dpi));
-                let logo=self.add("Static","Tars",Kind::Logo,0,212,80,84,84,3);
+                self.icon=icon(px(76,self.dpi));
+                let logo=self.add("Static","Tars",Kind::Logo,0,212+(self.inner()-76)/2,26,76,76,3);
                 wnd(logo,STM_SETICON,self.icon as usize,0);
-                self.label("Tars",316,89,self.inner()-112,34,Kind::Title);
-                self.label(&format!("Version {VERSION}"),316,128,self.inner()-112,24,Kind::Hint);
-                self.y=190;
-                self.heading(t("Surveillance du système","System monitoring"));
-                self.hint(t("Charge, mémoire, températures et débits dans la barre des tâches de Windows.",
-                    "Load, memory, temperatures and transfer rates on the Windows taskbar."),2);
-                self.hint("Windows x64   /   Rust   /   Direct2D   /   DirectWrite",1);
-                self.hint(t("Prévisions Open-Meteo","Forecast by Open-Meteo"),1);
-                self.y+=6;self.heading(t("Conception — Nicolas Richard","Designed by Nicolas Richard"));
-                self.button("GitHub   /   Spleeen   /   Tars",CONTACT,212,self.y,278);
+                self.add("Static","Tars",Kind::Title,0,212,111,self.inner(),34,0x2081);
+                self.add("Static",&format!("Version {VERSION}   -   {}",t("Windows 64 bits","64-bit Windows")),Kind::Hint,0,212,148,self.inner(),22,0x2081);
+                self.add("Static",t("Technologies et conception","Technology and design"),Kind::Details,0,212,189,self.inner(),216,SS_OWNERDRAW);
+                self.button("GitHub   ↗",CONTACT,212,417,self.inner());
             }
             _=>{}
         }

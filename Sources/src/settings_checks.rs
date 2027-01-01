@@ -83,6 +83,21 @@ pub fn verify()->bool{
             }
             refresh(6,NAV);
             if ctrl(h,RULE_NEW).is_null()||!ctrl(h,RULE_SAVE).is_null(){return false;}
+            let source=ctrl(h,RULE_PRESET);
+            let area=ctrl(h,RULE_DROP);
+            if source.is_null()||area.is_null(){return false;}
+            unsafe{
+                let mut pt=POINT{x:12,y:12};ClientToScreen(area,&mut pt);ScreenToClient(source,&mut pt);
+                let dest=(pt.x as u16 as usize|((pt.y as u16 as usize)<<16))as isize;
+                wnd(source,WM_LBUTTONDOWN,1,0x00090009);
+                wnd(source,WM_MOUSEMOVE,1,dest);
+                wnd(source,WM_LBUTTONUP,0,dest);
+                let mut msg=MSG::default();
+                if PeekMessageW(&mut msg,h,DROP_RULE,DROP_RULE,PM_REMOVE)==0{return false;}
+                DispatchMessageW(&msg);
+                if !GetCapture().is_null()||!change(|d|d.draft.rules[0].metric==1){return false;}
+            }
+            command(h,RULE_FIRST as usize);command(h,RULE_REMOVE as usize);
             command(h,RULE_PRESET as usize);
             if !change(|d|d.editing&&d.draft[Duration]==60){return false;}
             command(h,RULE_SAVE as usize);

@@ -22,6 +22,7 @@ const RULE_PREV:i32=112;
 const RULE_NEXT:i32=113;
 const TEST_ALERT:i32=115;
 const NOTIFICATIONS:i32=116;
+const RULE_DROP:i32=117;
 const RULE_FIRST:i32=120;
 const RULE_PRESET:i32=140;
 const LOCATION_LINK:i32=150;
@@ -41,7 +42,7 @@ const WM_LEAVE:u32=0x2a3;
 #[derive(Clone,Copy)]
 struct Bounds{x:i32,y:i32,w:i32,h:i32}
 struct Combo{key:Key,values:Vec<i32>,names:Vec<String>}
-enum Kind{AlertRow(Rule,bool),Cities,Coordinate(Key,i32),Label,Hint,Nav,Title,Heading,Button,Check(Key),Login,Choice(Combo),List,Logo}
+enum Kind{Details,DropZone,AlertRow(Rule,bool),Cities,Coordinate(Key,i32),Label,Hint,Nav,Title,Heading,Button,Check(Key),Login,Choice(Combo),List,Logo}
 struct Control{win:HWND,id:i32,kind:Kind,pos:Bounds}
 struct Fonts{normal:HFONT,small:HFONT,title:HFONT,bold:HFONT}
 impl Fonts{
@@ -276,7 +277,8 @@ impl Dialog{
             let r=&mut control.pos;let prev=*r;
             match control.id{
                 RULE_REMOVE=>r.y+=dy,
-                TEST_ALERT|NOTIFICATIONS|RULE_PREV|RULE_NEXT=>r.x+=dx,
+                _ if matches!(control.kind,Kind::Logo)=>r.x=212+(width-236-76)/2,
+                TEST_ALERT|NOTIFICATIONS|RULE_NEW|RULE_PREV|RULE_NEXT=>r.x+=dx,
                 CONFIRM|IDOK|IDCANCEL|RULE_BACK|RULE_SAVE=>{r.x+=dx;r.y+=dy;}
                 RESTORE=>r.x+=dx,
                 _ if r.x==20=>r.y+=dy,
@@ -312,7 +314,7 @@ impl Dialog{
         wnd(nav,LB_SETITEMHEIGHT,0,px(34,self.dpi)as isize);
         for j in 0..=ABOUT{wnd(nav,LB_ADDSTRING,0,wide(entry(&p,j).1).as_ptr()as isize);}
         wnd(nav,LB_SETCURSEL,self.page,0);
-        if !self.editing{self.label(entry(&p,self.page).1,212,21,if self.page==6{self.inner()-284}else{self.inner()},40,Kind::Title);}
+        if !self.editing&&self.page!=ABOUT{self.label(entry(&p,self.page).1,212,21,if self.page==6{self.inner()-308}else{self.inner()},40,Kind::Title);}
         self.form();
         self.label(&format!("Version {VERSION}"),20,self.height-40,156,24,Kind::Hint);
         if !self.editing{
@@ -365,9 +367,13 @@ unsafe extern "system" fn track_control(hwnd:HWND,msg:u32,w:usize,l:isize,id:usi
         });
         if drawn{return 0;}
     }
-    if (120..=131).contains(&id){
+    if matches!(id,120..=131|140..=143){
         let parent=GetParent(hwnd);
-        if msg==WM_LBUTTONDOWN{DRAG_RULE.with(|v|v.set(Some((id,id))));}
+        if msg==WM_LBUTTONDOWN{
+            SetFocus(hwnd);SetCapture(hwnd);DRAG_RULE.with(|v|v.set(Some((id,id))));redraw(hwnd);return 0;
+        }
+        if msg==WM_SETCURSOR{SetCursor(LoadCursorW(null_mut(),IDC_HAND));return 1;}
+        if msg==WM_KEYDOWN&&w==VK_ESCAPE as usize&&GetCapture()==hwnd{ReleaseCapture();return 0;}
         if msg==WM_KEYDOWN&&GetKeyState(VK_CONTROL as i32)<0&&matches!(w as u16,VK_UP|VK_DOWN){
             post(parent,DROP_RULE,id,if w==VK_UP as usize{id as isize-1}else{id as isize+1});return 0;
         }
@@ -376,17 +382,25 @@ unsafe extern "system" fn track_control(hwnd:HWND,msg:u32,w:usize,l:isize,id:usi
         }
         if matches!(msg,WM_MOUSEMOVE|WM_LBUTTONUP){
             if let Some((from,old))=DRAG_RULE.with(|v|v.get()){
-                let pt=pointer();
-                let target=(120..=131).find(|&n|{
+                let mut pt=xy(l);ClientToScreen(hwnd,&mut pt);
+                let mut target=(120..=131).chain([RULE_DROP]).find(|&n|{
                     let b=ctrl(parent,n);let mut rect=RECT::default();
                     !b.is_null()&&GetWindowRect(b,&mut rect)!=0&&PtInRect(&rect,pt)!=0
                 }).unwrap_or(from as i32)as usize;
+                if target==from{
+                    let mut top=RECT::default();
+                    for i in 120..=131{
+                        let b=ctrl(parent,i);if b.is_null(){continue;}
+                        if GetWindowRect(b,&mut top)!=0&&pt.x>=top.left&&pt.x<top.right&&pt.y<top.top&&pt.y>=top.top-28{target=i as usize;}
+                        break;
+                    }
+                }
                 if msg==WM_LBUTTONUP{
                     DRAG_RULE.with(|v|v.set(None));redraw(ctrl(parent,old as i32));
-                    if target!=from{
-                        DefSubclassProc(hwnd,WM_CANCELMODE,0,0);ReleaseCapture();
-                        post(parent,DROP_RULE,from,target as isize);return 0;
-                    }
+                    ReleaseCapture();
+                    if target!=from{post(parent,DROP_RULE,from,target as isize);}
+                    else{let mut rect=RECT::default();if GetWindowRect(hwnd,&mut rect)!=0&&PtInRect(&rect,pt)!=0{post(parent,WM_COMMAND,id,0);}}
+                    return 0;
                 }else if target!=old{
                     DRAG_RULE.with(|v|v.set(Some((from,target))));redraw(ctrl(parent,old as i32));redraw(ctrl(parent,target as i32));
                 }
@@ -490,6 +504,27 @@ impl Dialog{
                     s.label(name,40.,0.,w-43.,h,c.ink,13.5,Left,active);
                 }
             }
+            Kind::Details=>{
+                let t=|a,b|self.draft.t(a,b);
+                s.begin(c.card);
+                s.fill(0.,0.,w,148.,c.bg,10.);
+                s.label("Technologies",16.,8.,w-32.,24.,c.ink,14.,Left,true);
+                for (i,(k,v)) in [("Interface","Direct2D + DirectWrite"),(t("Langage","Language"),"Rust 2021"),
+                    (t("Prévisions","Forecast"),"Open-Meteo"),(t("Licence du code","Code license"),"GNU GPL v3")].iter().enumerate(){
+                    let y=36.+i as f32*26.;
+                    s.label(k,16.,y,w*0.43,24.,c.muted,13.,Left,false);
+                    s.label(v,w*0.43,y,w*0.57-16.,24.,c.ink,13.,Right,true);
+                }
+                s.fill(0.,160.,w,56.,c.bg,10.);
+                s.label(t("Conception","Designed by"),16.,160.,w*0.45,56.,c.muted,13.,Left,false);
+                s.label("Nicolas Richard",w*0.45,160.,w*0.55-16.,56.,c.ink,14.,Right,true);
+            }
+            Kind::DropZone=>{
+                s.begin(c.card);let active=DRAG_RULE.with(|v|v.get().is_some_and(|(_,to)|to==RULE_DROP as usize));
+                s.fill(0.,0.,w,h,if active{mix(c.bg,c.blue,18)}else{c.bg},8.);
+                s.stroke(0.5,0.5,w-1.,h-1.,if active{c.blue}else{c.line},8.,1.);
+                s.label(&text(ctrl.win),6.,0.,w-12.,h,c.muted,13.,Center,false);
+            }
             Kind::AlertRow(rule,suggestion)=>{
                 let p=&self.draft;
                 let label=match rule.metric{1=>"CPU",2=>p.name(RAM),3=>"GPU",4=>p.t("Espace disque utilisé","Disk space used"),_=>p.t("Connexion perdue","Connection lost")};
@@ -500,7 +535,9 @@ impl Dialog{
                 if let Some((src,dst))=DRAG_RULE.with(|v|v.get()){
                     if src!=dst&&ctrl.id as usize==dst{s.fill(3.,if src<dst{h-3.}else{0.},w-6.,3.,c.blue,1.5);}
                 }
-                if *suggestion{s.icon("\u{e710}",6.,0.,25.,h,c.blue,12.);}else{s.dot(18.,h/2.,3.5,c.blue);}
+                if *suggestion{s.icon("\u{e710}",6.,0.,25.,h,c.blue,12.);}else{
+                    for i in [-2.,2.]{for j in [-5.,0.,5.]{s.dot(17.+i,h/2.+j,1.3,c.muted);}}
+                }
                 s.label(label,34.,0.,w-214.,h,c.ink,13.,Left,true);
                 let limit=if rule.metric==5{String::new()}else{format!("≥ {} %",rule.level)};
                 let time=if rule.seconds%60==0{format!("{} min",rule.seconds/60)}else{format!("{} s",rule.seconds)};
@@ -519,7 +556,10 @@ impl Dialog{
                 s.fill(0.,0.,w,h,bg,4.);
                 if !primary&&!link{s.stroke(0.,0.,w,h,c.line,4.,1.);}
                 let ink=if disabled{c.muted}else if primary{c.positive}else if link{c.blue}else{c.ink};
-                s.label(&text(ctrl.win),if link{1.}else{6.},0.,w-10.,h,ink,13.5,if link{Left}else{Center},primary);
+                if ctrl.id==RULE_NEW{
+                    s.fill(w/2.-7.,h/2.-1.,14.,2.,ink,1.);s.fill(w/2.-1.,h/2.-7.,2.,14.,ink,1.);
+                }else if ctrl.id==CONTACT{s.label(&text(ctrl.win),0.,0.,w,h,ink,14.,Center,true);}
+                else{s.label(&text(ctrl.win),if link{1.}else{5.},0.,w-10.,h,ink,13.5,if link{Left}else{Center},primary);}
             }
             Kind::Choice(opt)=>{
                 let field=d.itemState&ODS_COMBOBOXEDIT!=0;
@@ -759,6 +799,19 @@ unsafe extern "system" fn procedure(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
             let m=&mut *(l as *mut MINMAXINFO);m.ptMinTrackSize=POINT{x:r.right-r.left,y:r.bottom-r.top};return 0;
         }
         DROP_RULE=>{
+            if (140..=143).contains(&w){
+                let inserted=change(|d|{
+                    if d.page!=6||d.editing||!(l==RULE_DROP as isize||(120..=131).contains(&l)){return None;}
+                    let rule=SUGGESTIONS[w-140];let p=&mut d.draft;
+                    if p.rules.contains(&rule){return None;}
+                    let free=p.rules.iter().position(|v|!v.valid())?;
+                    let i=if l==RULE_DROP as isize{0}else{(l as usize-120).min(free)};
+                    p.rules[i..=free].rotate_right(1);p.rules[i]=rule;p.sync_alert_flags();
+                    d.first_rule=i/6*6;d.render();Some(i)
+                });
+                if let Some(i)=inserted{SetFocus(ctrl(hwnd,RULE_FIRST+i as i32));}
+                return 0;
+            }
             if change(|d|{
                 if d.page!=6||d.editing||!(120..=131).contains(&w)||!(120..=131).contains(&l){return false;}
                 let (a,b)=(w-120,l as usize-120);
@@ -867,7 +920,7 @@ pub fn dispatch_settings(msg:&MSG)->bool{
                 let focus=GetFocus();
                 let combo=change(|d|d.controls.iter().any(|c|c.win==focus&&matches!(c.kind,Kind::Choice(_))));
                 if combo&&wnd(focus,CB_GETDROPPEDSTATE,0,0)!=0{return false;}
-                if msg.wParam==VK_ESCAPE as usize{if change(|d|d.editing){post(h,WM_COMMAND,RULE_BACK as usize,0);}else{post(h,WM_CLOSE,0,0);}return true;}
+                if msg.wParam==VK_ESCAPE as usize{if DRAG_RULE.with(|v|v.get().is_some()){ReleaseCapture();return true;}if change(|d|d.editing){post(h,WM_COMMAND,RULE_BACK as usize,0);}else{post(h,WM_CLOSE,0,0);}return true;}
                 let id=GetDlgCtrlID(focus);
                 if id==NAV{post(h,HIT,0,0);return true;}
                 if matches!(id,RULE_SAVE..=RULE_NEXT|TEST_ALERT|NOTIFICATIONS|120..=131|140..=143|LOCATION_LINK|UP|DOWN|CONTACT|RESTORE|IDCANCEL|IDOK|CONFIRM){post(h,WM_COMMAND,id as usize,0);return true;}

@@ -1,6 +1,6 @@
 // Tars - Collecte asynchrone, file bornée et alertes - 01/01/2027 - Nicolas Richard
 use crate::{model::*,online::*,telemetry::*,strip::{locate,Slot}};
-use windows_sys::Win32::{Foundation::HWND,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*},System::{Com::*,Threading::*}};
+use windows_sys::Win32::{Foundation::HWND,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*},System::Com::*};
 use std::{sync::{Arc,Mutex,Condvar},thread,ptr::null_mut};
 pub const SAMPLES:u32=WM_APP+1;
 pub const GEOMETRY:u32=WM_APP+2;
@@ -41,7 +41,9 @@ impl Worker{
             unsafe{CoUninitialize();}
         }).ok()?;
         let thread=thread::Builder::new().name("Tars".into()).spawn(move||{
-            unsafe{CoInitializeEx(null_mut(),COINIT_MULTITHREADED as u32);SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);}
+            // The one-slot queue bounds work. Lowering this thread's priority can starve
+            // the first sample and leave plots blank for a minute under sustained load.
+            unsafe{CoInitializeEx(null_mut(),COINIT_MULTITHREADED as u32);}
             let mut sensor=Collector::default();
             let mut needs_seed=true;
             loop{
@@ -116,6 +118,30 @@ pub fn idle()->bool{unsafe{
 }}
 #[derive(Default)]
 pub struct Alarms{since:[u64;MAX_RULES],fired:[bool;MAX_RULES]}
+fn alert_message(p:&Prefs,f:&Frame,rule:Rule,v:f64)->String{
+    let t=|a,b|p.t(a,b);
+    let elapsed=if rule.seconds%60==0{format!("{} min",rule.seconds/60)}else{format!("{} s",rule.seconds)};
+    if rule.metric==5{return format!("{}  —  {elapsed}",t("Connexion perdue","Connection lost"));}
+    let metric=match rule.metric{1=>"CPU",2=>p.name(RAM),3=>"GPU",_=>t("Disque","Disk")};
+    let temp=match rule.metric{1=>f.ct,3=>f.temp,_=>-1.};
+    let hot=match rule.metric{1=>f.tj>0.&&temp>=f.tj-10.,3=>f.target>0.&&temp>=f.target||f.limit>0.&&temp>=f.limit-5.,_=>false};
+    let flame=if hot{"🔥 "}else{""};
+    let heat=if temp>0.{format!("   {}",p.degree(temp))}else{String::new()};
+    let mut body=format!("{flame}{metric}  {}{heat}   —   {} {} / {elapsed}",p.pct(v),t("seuil","limit"),p.pct(rule.level as f64));
+    if rule.metric==4{
+        if let Some(i)=f.drives(p).max_by(|&a,&b|f.filled(a).total_cmp(&f.filled(b))){
+            body.push_str(&format!("\n{}   {} {}",if p.on(Privacy){format!("{}:",(65+i as u8)as char)}else{f.drive(i)},p.size(f.free[i],false),t("libres","free")));
+        }
+    }else if !p.on(Privacy){
+        let score=|r:&ProcessInfo|match rule.metric{1=>r.cpu,2=>r.ram as f64,_=>r.gpu};
+        if let Some(top)=f.processes.iter().filter(|r|score(r)>0.&&score(r).is_finite()).max_by(|a,b|score(a).total_cmp(&score(b))){
+            let amount=if rule.metric==2{p.size(score(top),false)}else{p.pct(score(top).min(100.))};
+            let name:String=top.name.chars().filter(|c|!c.is_control()).take(44).collect();
+            body.push_str(&format!("\n{}   {name}   {amount}",t("En tête","Top app")));
+        }
+    }
+    body
+}
 impl Alarms{
     pub fn read(&mut self,p:&Prefs,f:&Frame)->Option<String>{
         let disk=if p.on(AlertDisk){f.drives(p).map(|d|f.filled(d)).fold(-1.,f64::max)}else{-1.};
@@ -126,11 +152,10 @@ impl Alarms{
             if self.since[i]==0{self.since[i]=f.ms;}
             if !self.fired[i]&&f.ms.saturating_sub(self.since[i])>=rule.seconds as u64*1000{
                 self.fired[i]=true;
-                let label=rule.name(p);
-                msg.push(if rule.metric==5{label}else{format!("{label}   ({})",p.pct(v))});
+                msg.push(alert_message(p,f,*rule,v));
             }
         }
-        (!msg.is_empty()).then(||msg.join("   -   "))
+        (!msg.is_empty()).then(||msg.join("\n"))
     }
 }
 #[cfg(test)]
@@ -151,6 +176,17 @@ mod tests{
         f.raw.cpu=99.;f.ms+=1000;assert!(a.read(&p,&f).is_none());
         f.ms+=3000;assert!(a.read(&p,&f).unwrap().contains("90 %"));
         assert!(a.read(&p,&f).is_none());
+    }
+    #[test]fn contextual_alerts(){
+        let mut p=Prefs::default();p[Privacy]=0;
+        let mut f=Frame::default();f.tj=100.;
+        f.processes=vec![ProcessInfo{name:"Browser".into(),cpu:54.,ram:256000,..Default::default()},ProcessInfo{name:"Editor".into(),cpu:20.,ram:320000,..Default::default()}];
+        let mut rule=Rule{metric:1,level:80,seconds:60};
+        assert!(alert_message(&p,&f,rule,95.).contains("Browser"));
+        assert!(!alert_message(&p,&f,rule,95.).contains('🔥'));
+        f.ct=94.;assert!(alert_message(&p,&f,rule,95.).contains('🔥'));
+        rule.metric=2;assert!(alert_message(&p,&f,rule,95.).contains("Editor"));
+        p[Privacy]=1;assert!(!alert_message(&p,&f,rule,95.).contains("Editor"));
     }
     #[test]fn sustained(){
         let mut a=Alarms::default();let mut p=Prefs::default();p[AlertCpu]=1;p.rules[0]=Rule{metric:1,level:90,seconds:15};
