@@ -1,6 +1,6 @@
 # Tars
 
-Spot a CPU spike on your Windows taskbar and click it to see which apps are using the most CPU.
+**See what’s keeping your PC busy right from the taskbar.** Tars shows live CPU, memory and network activity alongside your Windows apps. When the fans spin up, click the CPU reading to see which apps are doing the most work.
 
 **[Download Tars for Windows x64](https://github.com/Spleeen/Tars/releases/latest/download/Tars.3.4.0.1.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/latest)
 
