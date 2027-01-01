@@ -120,6 +120,7 @@ impl Dialog{
                 self.hint(t("Charge, mémoire, températures et débits dans la barre des tâches de Windows.",
                     "Load, memory, temperatures and transfer rates on the Windows taskbar."),2);
                 self.hint("Windows x64   /   Rust   /   Direct2D   /   DirectWrite",1);
+                self.hint(t("Météo — Open-Meteo   /   Ville — ipwho.is","Weather from Open-Meteo   /   City from ipwho.is"),1);
                 self.y+=6;self.heading(t("Conception — Nicolas Richard","Designed by Nicolas Richard"));
                 self.button("GitHub   /   Spleeen   /   Tars",CONTACT,212,self.y,278);
             }

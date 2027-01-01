@@ -97,7 +97,7 @@ pub fn fixture(en:bool,empty:bool)->(Prefs,Frame,History,Online){
     }
     a.weather=Some(Weather{city:"Paris".into(),temp:16.5,feels:15.8,wind:12.,uv:4.,
         code:2,daily_codes:vec![2,3,61,1,80,3,2],hourly_codes:vec![1,2,3,3,61,61],
-        at:"2026-10-01T09:45".into(),next_rain:"2026-10-01T14:00".into(),tomorrow_sunrise:"07:28".into(),
+        at:"2026-10-01T09:45".into(),rain_hours:144,next_rain:"2026-10-01T14:00".into(),tomorrow_sunrise:"07:28".into(),
         sunrise:"07:26".into(),sunset:"19:42".into(),
         days:(1..=7).map(|d|(format!("2026-10-{d:02}"),d as f64+5.,18.+(d%3)as f64,10.*d as f64)).collect(),
         hours:(10..24).map(|t|(format!("{t:02}:00"),17.+(t%4)as f64,25.)).collect()});
@@ -112,6 +112,7 @@ pub fn preview(args:&[String])->bool{
     let c=Theme::new(&p,dark);
     if mode>=12{return crate::settings::preview(mode-12,dpi,en,dark,variant==2);}
     if mode==11{
+        if variant==4{p[Visible]|=1<<WEATHER;}
         p[Mode]=arg(args,7,0).min(3)as i32;
         let l=layout(&p,Slot{left:0,right:2400,top:0,bottom:px(40,dpi),dpi});
         let Ok(s)=Surface::new(l.width,l.slot.height(),dpi,false)else{return false};

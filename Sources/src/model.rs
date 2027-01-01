@@ -2,7 +2,7 @@
 use std::{collections::VecDeque,path::PathBuf,ptr::null_mut,ops::{Index,IndexMut}};
 use windows_sys::Win32::{System::Registry::*,Foundation::*,System::SystemInformation::*};
 use super::wide;
-pub const VERSION:&str="3.4.0.0";
+pub const VERSION:&str="3.4.0.1";
 pub const CPU:usize=0;pub const RAM:usize=1;pub const GPU:usize=2;
 pub const NET:usize=3;pub const DISK:usize=4;pub const SENSOR:usize=5;
 pub const POWER:usize=6;pub const CLOCK:usize=7;pub const WEATHER:usize=8;
@@ -30,7 +30,7 @@ impl IndexMut<Key> for Prefs{fn index_mut(&mut self,k:Key)->&mut i32{&mut self.f
 impl Default for Prefs{
     fn default()->Self{
         let mut p=Self{tiles:std::array::from_fn(|i|i as u8),fields:[0;FIELDS],order:std::array::from_fn(|i|i)};
-        for key in [Glass,Dns,CpuTemp,GpuTemp,Speed,Lan,Wan,Adaptive,Thresholds,Percent,Processes,Time24,Flag,Totals,Location,Tooltips,SensorClocks,SensorFan,GpuApps,NetApps]{p[key]=1;}
+        for key in [RainNotice,Glass,Dns,CpuTemp,GpuTemp,Speed,Lan,Wan,Adaptive,Thresholds,Percent,Processes,Time24,Flag,Totals,Location,Tooltips,SensorClocks,SensorFan,GpuApps,NetApps]{p[key]=1;}
         p[GraphStyle]=1;p[GpuRows]=5;p[NetRows]=5;p[Combined]=31;p[Accent]=5;p[Seconds]=2;p[Visible]=31;p[Threshold]=90;p[Duration]=15;p[ProcessCount]=5;p.order[CLOCK..].rotate_left(1);p
     }
 }
@@ -289,7 +289,8 @@ mod tests{
         p[GraphStyle]=2;p.move_tile(CPU,0,2);
         let mut b=p.panel_bytes();b.drain(24..28);
         let mut q=Prefs::default();q.read_panel(&b);
-        assert_eq!(p,q);
+        assert!(q.on(RainNotice));assert_eq!(p,q);
+        p[RainNotice]=0;q.read_panel(&p.panel_bytes());assert!(!q.on(RainNotice));
     }
     #[test]fn duplicate_readings_keep_the_curve(){
         let mut f=Frame::default();let mut h=History::new();

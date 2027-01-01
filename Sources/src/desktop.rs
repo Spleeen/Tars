@@ -347,6 +347,10 @@ impl App{
             self.generation+=1;self.online.network_changed();
         }
         self.online.expire(f.ms);self.frame=f;
+        let now=tick();
+        if self.online.renew(&self.prefs,now)&&self.layout.cells.iter().any(|cell|cell.id==WEATHER){
+            self.worker.network(self.bar,&mut self.online,self.generation,self.prefs,false,true,now,self.frame.index);
+        }
         if let Some(rows)=message.rows{self.ranking=rows;}
         if message.cold&&self.menu==message.job_id{timer(self.bar,QUICK,205);}
         if self.frame.uptime==0{

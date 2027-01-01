@@ -1,5 +1,10 @@
 # Release notes
 
+## 3.4.0.1 - 01/01/2027
+
+- Keep only the CPU percentage green on the taskbar. The CPU label and chart use white on dark taskbars and dark text on light taskbars. The detail panel keeps its load thresholds.
+- Show the next likely rain beside the temperature by default. Move provider credits to About and refresh the forecast using the cached location.
+
 ## 3.4.0.0 - 01/01/2027
 
 - Follow the Windows taskbar when StartAllBack hides it without changing its position.

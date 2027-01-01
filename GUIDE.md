@@ -1,10 +1,10 @@
 # Tars for Windows
 
-Version 3.4.0.0 - 01/01/2027 - Nicolas Richard
+Version 3.4.0.1 - 01/01/2027 - Nicolas Richard
 
 ## Install or update
 
-Download [Tars.3.4.0.0.exe](https://github.com/Spleeen/Tars/releases/download/v3.4.0.0/Tars.3.4.0.0.exe). Check its SHA-256 against the [release notes](https://github.com/Spleeen/Tars/releases/tag/v3.4.0.0). This preview is unsigned. Keep the original file name and launch the file from Downloads. The installer and the application use the same executable. A renamed file can be installed from PowerShell with the `--install` argument.
+Download [Tars.3.4.0.1.exe](https://github.com/Spleeen/Tars/releases/download/v3.4.0.1/Tars.3.4.0.1.exe). Check its SHA-256 against the [release notes](https://github.com/Spleeen/Tars/releases/tag/v3.4.0.1). This preview is unsigned. Keep the original file name and launch the file from Downloads. The installer and the application use the same executable. A renamed file can be installed from PowerShell with the `--install` argument.
 
 Tars installs for the current Windows user in `%LOCALAPPDATA%\Programs\Tars`. It adds a Start menu shortcut and starts at sign-in by default on a fresh install. An update keeps the existing startup choice. Finish editing settings before updating.
 
@@ -17,7 +17,7 @@ Tars starts in French. Right-click a reading, choose **Réglages** and set **Lan
 - Drag anywhere on a tile to move it. Scroll while dragging in a long panel. Escape cancels. Keyboard users can select the source and destination with Tab and Enter.
 - Use Show or Hide in the footer to change which readings appear. Keep at least one visible. The combined view follows the indicator order.
 - Network starts with overlaid charts. Disk and network charts each have their own mirrored, overlaid and separate modes. Existing choices survive updates.
-- The CPU trace on the taskbar stays green. In the detail panel, utilization above 33% turns amber and reaches red at 70%. Thermal thresholds are separate. Charts fill from left to right and then scroll. Adaptive sampling slows down when idle.
+- Only the CPU percentage is green in the taskbar CPU indicator. Its label and sparkline use the taskbar text color. In the detail panel, utilization above 33% turns amber and reaches red at 70%. Thermal thresholds are separate. Charts fill from left to right and then scroll. Adaptive sampling slows down when idle.
 
 ## What the readings mean
 
@@ -35,7 +35,7 @@ Charts stay in memory. Preferences are stored in the current user's registry. Wh
 
 Opening Weather or Astronomy with location enabled can contact ipwho.is to estimate the city from your public IP. Set fixed coordinates to skip that lookup. Open-Meteo receives coordinates rounded to one decimal place. Disable weather and solar times to skip these requests. No API key is needed.
 
-Enable **Next rain on the taskbar** and open Weather. The short label uses the first future hourly forecast with at least 50% precipitation probability and a nonzero rain or shower amount. It uses local forecast time and expires with the forecast. Reopen the panel for a refresh. This is a forecast, not an official alert. The solar curve and moon phase are approximate.
+Open Weather to load the forecast. **Next rain on the taskbar** is on by default and can be turned off in Settings. The short label uses the first future hourly forecast with at least 50% precipitation probability and a nonzero rain or shower amount. The time is local to the forecast location. The visible rain indicator refreshes the forecast every 30 minutes while the location remains in memory. It never renews IP geolocation in the background. Reopen the panel after the location expires, after locking Windows or when changing networks. This is a forecast, not an official alert. The solar curve and moon phase are approximate.
 
 Forecast data from [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Tars summarizes hourly and daily forecasts and calculates the rain label.
 
@@ -48,7 +48,7 @@ On x64 Windows, use PowerShell 7, MSYS2 UCRT64, Rust with the GNU toolchain, Car
 .\Sources\tests\verifier.ps1
 ```
 
-The build script runs the Rust tests and checks the executable, then writes `Build\Tars 3.4.0.0.exe`. Use `-HorsLigne` with a populated Cargo cache. The multiresolution icon is included. Only `-Icone` requires rsvg-convert. See [third-party notices](THIRD-PARTY-NOTICES.txt).
+The build script runs the Rust tests and checks the executable, then writes `Build\Tars 3.4.0.1.exe`. Use `-HorsLigne` with a populated Cargo cache. The multiresolution icon is included. Only `-Icone` requires rsvg-convert. See [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 To exercise 20 hide and reveal cycles with the Windows compositor, run this test in an interactive session from `Sources`. It uses a transparent test window and leaves taskbar settings alone.
 
@@ -76,7 +76,7 @@ For bug reports, include the app version, Windows version, scaling, affected pan
 If the previous executable is available, run the downloaded installer from its own directory to swap the two versions.
 
 ```powershell
-.\Tars.3.4.0.0.exe --rollback
+.\Tars.3.4.0.1.exe --rollback
 ```
 
 To uninstall, use Windows Settings > Apps > Installed apps > Tars. Preferences remain in your profile.

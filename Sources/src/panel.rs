@@ -60,7 +60,7 @@ pub struct Interaction{
 enum Block {
     Chart(usize),Cores,Summary,Load,Applications,Memory,Thermal,Extras,VRam,Data(Option<usize>),
     Adapter,Address,Totals,Disk(usize),Busy(usize),Info(&'static str),Sensor,Energy,Watts,
-    Time,Calendar,Forecast,Hours,Days,Sky,Light,Source,Shortcut(usize)
+    Time,Calendar,Forecast,Hours,Days,Sky,Light,Shortcut(usize)
 }
 pub struct Plan{pub height:i32,blocks:Vec<(Block,i32,i32)>}
 fn available_cores(f:&Frame)->usize{
@@ -78,7 +78,7 @@ impl Block{
             Applications if menu==DISK=>78,
             Applications=>4,
             Disk(i)=>3*i,Busy(i)=>3*i+1,Data(Some(i))=>3*i+2,
-            Shortcut(m)=>m,Info(_)|Source=>return None,
+            Shortcut(m)=>m,Info(_)=>return None,
         })
     }
 }
@@ -155,7 +155,6 @@ impl Plan{
                     }
                     add(Light,160);
                 }else{add(Info(if !p.on(Location){p.t("Localisation désactivée","Location disabled")}else if online.failed_weather{p.t("Prévisions indisponibles","Forecast unavailable")}else{p.t("Recherche des prévisions…","Fetching forecast…")}),50);}
-                if p.on(Location){add(Source,22);}
             }
             ALL=>{
                 for m in p.order{if m!=ALL&&p[Combined]&(1<<m)!=0{add(Shortcut(m),44);}}

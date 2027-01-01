@@ -66,7 +66,8 @@ pub fn plot(s:&Surface,c:&Theme,h:&History,plot:Plot,seconds:u64,x:f32,y:f32,w:f
     }else if matches!(plot,Plot::Module(SENSOR)){ceiling=120.;}
     let work=if duplex&&style!=1{(height-4.)*0.5}else{height-4.};
     let base=y+2.+work;
-    let primary=if mini&&matches!(plot,Plot::Module(CPU))||!duplex&&c.colors{c.green}else{c.blue};
+    let primary=if mini&&matches!(plot,Plot::Module(CPU)){strip_ink(c)}
+        else if !duplex&&c.colors{c.green}else{c.blue};
     if !mini{
         for tick in [0.,0.5,1.]{s.fill(x,y+2.+(height-4.)*tick,w,1./s.scale,c.line,0.);}
     }else if duplex&&style!=1{s.opacity(x,base,w,1./s.scale,c.ink,0.,0.35);}
@@ -128,9 +129,12 @@ pub fn description(p:&Prefs,f:&Frame,online:&Online,id:usize)->String{
 pub struct Gesture{
     pub slide:Option<i32>,pub hot:Option<usize>,pub down:Option<usize>,pub focus:Option<usize>,pub target:Option<usize>
 }
+fn strip_ink(c:&Theme)->u32{
+    if c.high{c.ink}else if c.dark{0xffffff}else{0x10131a}
+}
 pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&Online,state:Gesture){
     let full=s.height as f32/s.scale;let mid=full*0.5;
-    let normal=if c.high{c.ink}else if c.dark{0xffffff}else{0x10131a};
+    let normal=strip_ink(c);
     let floating=state.down.filter(|_|state.slide.is_some());
     let order=(0..l.cells.len()).filter(|i|Some(*i)!=floating).chain(floating);
     for i in order{
@@ -177,10 +181,19 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                 }
             }
             WEATHER|ASTRO=>{
-                if m==WEATHER&&p.on(RainNotice)&&f.ms<online.next_weather&&!online.failed_weather{
-                    if let Some((temp,label))=online.weather.as_ref().and_then(|v|Some((v.temp,v.rain_label(p)?))){
-                        text(&degrees(p,temp),0.,-lh,w,lh,normal,digits,Center);
-                        text(&label,0.,0.,w,lh,normal,digits-1.,Center);continue;
+                if m==WEATHER&&p.on(RainNotice)&&!online.failed_weather{
+                    if let Some(v)=online.weather.as_ref(){
+                        let when=v.rain_time(p);
+                        if when.is_some()||v.rain_hours>=24{
+                            let left=40.;
+                            s.icon(if matches!(v.code,51..=67|80..=82|95..=99){"\u{e9c4}"}else if v.code>=2{"\u{e753}"}else{"\u{e706}"},x,mid-lh,left,lh,normal,13.);
+                            text(&degrees(p,v.temp),0.,0.,left,lh,normal,digits,Center);
+                            let title=if when.is_some(){p.t("Pluie","Rain")}else{p.t("Pas de pluie","No rain")};
+                            text(title,left,-lh,w-left,lh,normal,11.,Center);
+                            let dry=format!("{} h",v.rain_hours);
+                            text(when.as_deref().unwrap_or(&dry),left,0.,w-left,lh,normal,digits-0.5,Center);
+                            continue;
+                        }
                     }
                 }
                 s.icon(if m==WEATHER{"\u{e706}"}else{"\u{e708}"},x,mid-lh,w,lh,normal,13.);
@@ -199,11 +212,11 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                 if l.mode==2{plot(s,c,h,Plot::Module(id),60,x+5.,mid-11.,w-10.,22.,true,p[GraphStyle]);continue;}
                 let name=match id{CPU=>"CPU",RAM=>"RAM",GPU=>"GPU",DISK=>if p.on(Activity){"I/O"}else{p.t("Occupé","Used")},_=>"BAT"};
                 let numbers=if w<60.{w}else{45.};
-                text(name,0.,-lh,numbers,lh,if id==CPU&&!c.high{c.green}else{normal},if id==DISK{10.}else{11.},Center);
+                text(name,0.,-lh,numbers,lh,normal,if id==DISK{10.}else{11.},Center);
                 if p.on(Percent)||m==ALL{text(&if id==DISK{f.disk_pct(p)}else{p.small_pct(v)},0.,-1.,numbers,lh+1.,color,digits+0.5,Center);}
                 else if id==CPU{
                     s.arc(x+numbers/2.,mid+7.,5.8,2.,0.,1.,c.track);
-                    if v>0.{s.arc(x+numbers/2.,mid+7.,5.8,2.,0.,v as f32/100.,c.status(v));}
+                    if v>0.{s.arc(x+numbers/2.,mid+7.,5.8,2.,0.,v as f32/100.,normal);}
                 }else{meter(s,c,x+7.,mid+5.,numbers-14.,5.,v,c.status(v));}
                 if w>numbers+12.{
                     if matches!(m,RAM|POWER){

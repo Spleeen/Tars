@@ -2,13 +2,13 @@
 
 Spot a CPU spike on your Windows taskbar and click it to see which apps are using the most CPU.
 
-**[Download Tars for Windows x64](https://github.com/Spleeen/Tars/releases/latest/download/Tars.3.4.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/latest)
+**[Download Tars for Windows x64](https://github.com/Spleeen/Tars/releases/latest/download/Tars.3.4.0.1.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/latest)
 
-Version 3.4.0.0 - 01/01/2027 - Unsigned preview by Nicolas Richard
+Version 3.4.0.1 - 01/01/2027 - Unsigned preview by Nicolas Richard
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/taskbar-dark.png">
-  <img src=".github/taskbar-light.png" alt="Tars taskbar indicators showing CPU, RAM, GPU temperature, network speeds and disk usage" width="695">
+  <img src=".github/taskbar-light.png" alt="Tars taskbar indicators showing CPU, RAM, GPU temperature, network speeds, disk usage and rain at 14:00" width="695">
 </picture>
 
 <picture>
@@ -28,7 +28,7 @@ Run the downloaded file. Tars installs for your Windows account and starts at si
 
 ## Check the weather before you head out
 
-Enable Weather and open the panel to see the next likely rain, hourly temperatures and sunset. You can also put the rain forecast on the taskbar.
+Enable Weather and open the panel to see the next likely rain, hourly temperatures and sunset. The next likely rain appears beside the temperature on the taskbar. You can turn it off in Settings.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/weather-dark.png">

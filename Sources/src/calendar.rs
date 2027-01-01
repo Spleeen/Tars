@@ -71,10 +71,6 @@ impl Panel<'_>{
             }
             return
         }
-        if b==Block::Source{
-            if p.on(Location){s.label(if p.on(Manual){"Open-Meteo"}else{"ipwho.is   /   Open-Meteo"},20.,y+2.,w,18.,c.muted,11.5,Center,false);}
-            return
-        }
         let Some(v)=self.online.weather.as_ref()else{return};
         let condition=|code:i32|match code{
             0=>p.t("Dégagé","Clear"),1|2=>p.t("Éclaircies","Partly cloudy"),3=>p.t("Nuageux","Cloudy"),
@@ -119,7 +115,8 @@ impl Panel<'_>{
                 }
                 s.fill(20.,y+97.,w,1.,c.line,0.);
                 s.label(&format!("{}  {}",p.t("Ressenti","Feels like"),degrees(p,v.feels)),20.,y+103.,w*0.5,32.,c.muted,13.,Left,false);
-                let note=v.rain_label(p).unwrap_or_else(||format!("{} km/h",p.num(v.wind,0)));
+                let note=if self.online.failed_weather{p.t("Indisponible","Unavailable").into()}
+                    else{v.rain_label(p).unwrap_or_else(||if v.rain_hours>=24{p.t("Pas de pluie","No rain").into()}else{format!("{} km/h",p.num(v.wind,0))})};
                 s.label(&note,20.+w*0.5,y+103.,w*0.5,32.,c.blue,13.,Right,true);
             }
             Block::Hours=>{

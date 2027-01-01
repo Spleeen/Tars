@@ -30,7 +30,7 @@ pub struct Weather {
     pub city:String,pub temp:f64,pub feels:f64,pub wind:f64,
     pub uv:f64,pub sunrise:String,pub sunset:String,
     pub at:String,pub code:i32,pub daily_codes:Vec<i32>,pub hourly_codes:Vec<i32>,
-    pub next_rain:String,pub tomorrow_sunrise:String,pub days:Vec<(String,f64,f64,f64)>,pub hours:Vec<(String,f64,f64)>
+    pub rain_hours:usize,pub next_rain:String,pub tomorrow_sunrise:String,pub days:Vec<(String,f64,f64,f64)>,pub hours:Vec<(String,f64,f64)>
 }
 #[derive(Default,Clone)]
 struct Place { city:String, lat:String, lon:String, expires:u64 }
@@ -50,6 +50,11 @@ impl Online{
     }
     pub fn network_changed(&mut self){
         self.clear_ip();self.place=None;self.weather=None;self.next_weather=0;self.failed_weather=false;
+    }
+    // A visible rain indicator may renew an existing forecast, never the IP lookup.
+    pub fn renew(&self,p:&Prefs,ms:u64)->bool{
+        !self.busy&&p.has(WEATHER)&&p.on(Location)&&p.on(RainNotice)&&self.weather.is_some()
+            &&ms>=self.next_weather&&self.place.as_ref().is_some_and(|v|ms<v.expires)
     }
     pub fn needs(&self,p:&Prefs,f:&Frame,menu:usize)->(bool,bool){
         let net=menu==NET&&p.on(Wan)&&!p.on(Privacy)&&f.index>0&&f.ms>=self.next_ip;
@@ -126,13 +131,15 @@ pub fn day_short<'a>(p:&Prefs,date:&str)->&'a str{
     p.t(["lun.","mar.","mer.","jeu.","ven.","sam.","dim."][i],["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i])
 }
 impl Weather{
-    pub fn rain_label(&self,p:&Prefs)->Option<String>{
+    pub fn rain_time(&self,p:&Prefs)->Option<String>{
         let next=&self.next_rain;
         let day=next.get(..10)?;
-        let when=if Some(day)==self.at.get(..10){
-            format!("{}{}",next.get(11..13)?,p.t(" h",":00"))
-        }else{day_short(p,next).into()};
-        Some(format!("{} {when}",p.t("Pluie","Rain")))
+        let hour=format!("{}{}",next.get(11..13)?,p.t(" h",":00"));
+        if Some(day)==self.at.get(..10){Some(hour)}
+        else{Some(format!("{} {hour}",day_short(p,next)))}
+    }
+    pub fn rain_label(&self,p:&Prefs)->Option<String>{
+        Some(format!("{} {}",p.t("Pluie","Rain"),self.rain_time(p)?))
     }
 }
 fn parse(s:&str,city:String)->Option<Weather>{
@@ -158,6 +165,7 @@ fn parse(s:&str,city:String)->Option<Weather>{
     for(i,hour)in array(h,"time").iter().enumerate(){
         if *hour<=at||hour.len()!=16||!hour.is_ascii(){continue}
         let amount=|items:&[&str]|items.get(i).and_then(|s|number(s)).unwrap_or(0.);
+        if chance.get(i).and_then(|s|number(s)).is_some()&&rain.get(i).and_then(|s|number(s)).is_some()&&showers.get(i).and_then(|s|number(s)).is_some(){v.rain_hours+=1;}
         if v.next_rain.is_empty()&&amount(&chance)>=50.&&amount(&rain)+amount(&showers)>0.{v.next_rain=hour.to_string();}
         if v.hours.len()>=24{continue;}
         v.hourly_codes.push(codes.get(i).and_then(|x|x.parse().ok()).unwrap_or(-1));
@@ -187,9 +195,17 @@ mod tests{
         let raw=r#"{"current":{"time":"2027-01-01T22:15","temperature_2m":1,"apparent_temperature":1,"precipitation":0,"cloud_cover":30,"wind_speed_10m":0,"relative_humidity_2m":67},"daily":{"time":[]},"hourly":{"time":["2027-01-01T22:00","2027-01-01T23:00","2027-01-02T00:00","2027-01-02T01:00"],"temperature_2m":[1,1,1,1],"cloud_cover":[30,50,80,100],"rain":[1,1,0,0],"showers":[0,null,0,1],"precipitation_probability":[80,10,90,65]}}"#;
         let mut v=parse(raw,"".into()).unwrap();
         let p=Prefs::default();
-        assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie sam."));
+        assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie sam. 01 h"));
         v.next_rain="2027-01-01T23:00".into();assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie 23 h"));
         assert_eq!(day_short(&p,"2027-00-01"),"—");
+    }
+    #[test]fn renewal_never_triggers_a_location_lookup(){
+        let mut p=Prefs::default();p[Visible]|=1<<WEATHER;
+        let mut data=Online{weather:Some(Weather::default()),next_weather:200,..Default::default()};
+        assert!(!data.renew(&p,200));
+        data.place=Some(Place{expires:400,..Default::default()});
+        assert!(!data.renew(&p,199));assert!(data.renew(&p,200));assert!(!data.renew(&p,400));
+        p[RainNotice]=0;assert!(!data.renew(&p,200));
     }
     #[test]fn parse_invalid(){assert!(parse("{}",String::new()).is_none());assert_eq!(number("NaN"),None);}
 }
