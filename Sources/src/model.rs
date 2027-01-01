@@ -2,7 +2,7 @@
 use std::{collections::VecDeque,path::PathBuf,ptr::null_mut,ops::{Index,IndexMut}};
 use windows_sys::Win32::{System::Registry::*,Foundation::*,System::SystemInformation::*};
 use super::wide;
-pub const VERSION:&str="3.7.0.0";
+pub const VERSION:&str="3.8.0.0";
 pub const CPU:usize=0;pub const RAM:usize=1;pub const GPU:usize=2;
 pub const NET:usize=3;pub const DISK:usize=4;pub const SENSOR:usize=5;
 pub const POWER:usize=6;pub const CLOCK:usize=7;pub const WEATHER:usize=8;
@@ -23,6 +23,7 @@ pub use Key::*;
 const TILE_KEYS:usize=COUNT*11+79;
 const BASE:usize=Glass as usize;
 const FIELDS:usize=Last as usize;
+pub const APP_ID:&str="NicolasRichard.Tars";
 pub const MAX_RULES:usize=12;
 pub const ALERT_KEYS:[Key;5]=[AlertCpu,AlertRam,AlertGpu,AlertDisk,AlertNet];
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Default)]
@@ -271,7 +272,7 @@ pub struct Frame{
     pub gpu_pids:std::collections::HashMap<u32,f64>,pub tcp_bytes:bool,pub dns:String,pub ping:Option<u32>,pub adapter:String,pub ip:String,pub index:u32,pub mbps:f64,pub labels:[String;26],
     pub activity:[f64;26],pub read:[f64;26],pub write:[f64;26],
     pub battery:f64,pub ac:bool,pub saver:bool,pub remaining:i32,
-    pub cache:f64,pub ranking_ready:bool,pub total_procs:u32,pub threads:u32,
+    pub private_ram:f64,pub cache:f64,pub ranking_ready:bool,pub total_procs:u32,pub threads:u32,
     pub processes:Vec<ProcessInfo>,pub gpu_target:f64,
 }
 impl Default for Frame{
@@ -279,7 +280,7 @@ impl Default for Frame{
         Self{raw:sensors::Frame{cpu:-1.,gpu:-1.,kernel:-1.,temp:-1.,rx:-1.,tx:-1.,used:-1.,vram:-1.,power:-1.,fan:-1.,clock:-1.,rpm:-1.,..Default::default()},
           ms:0,uptime:0,mhz:-1.,ct:-1.,tj:-1.,watts:-1.,source:"",temperature:vec![],core:vec![],avg:[-1.;3],
           gpu_pids:Default::default(),tcp_bytes:false,dns:String::new(),ping:None,adapter:String::new(),ip:String::new(),index:0,mbps:-1.,labels:Default::default(),activity:[-1.;26],read:[-1.;26],write:[-1.;26],
-          battery:-1.,ac:true,saver:false,remaining:-1,cache:-1.,ranking_ready:false,total_procs:0,threads:0,processes:vec![],gpu_target:-1.}
+          battery:-1.,ac:true,saver:false,remaining:-1,private_ram:-1.,cache:-1.,ranking_ready:false,total_procs:0,threads:0,processes:vec![],gpu_target:-1.}
     }
 }
 impl std::ops::Deref for Frame{type Target=sensors::Frame;fn deref(&self)->&Self::Target{&self.raw}}

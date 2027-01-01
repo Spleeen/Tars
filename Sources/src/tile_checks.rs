@@ -13,6 +13,7 @@ pub fn test_tiles() -> bool {
         let test = || -> bool {
             let (mut prefs, frame, history, online) = crate::checks::fixture(false, false);
             prefs[Tooltips] = 0;
+            prefs[Appearance] = 3;
             let Some(mut app) = App::new(popup, popup, prefs) else { return false };
             app.frame = frame;
             app.history = history;
@@ -29,8 +30,8 @@ pub fn test_tiles() -> bool {
             let dest = at(90, end as i32 - 24);
             let mut opacity = 0;
             if GetLayeredWindowAttributes(popup, null_mut(), &mut opacity, null_mut()) == 0
-                || opacity != 255 { return false; }
-            app.prefs[Glass] = 0;
+                || opacity < 228 { return false; }
+            app.prefs[Appearance] = 2;
             app.paint_popup();
             if GetLayeredWindowAttributes(popup, null_mut(), &mut opacity, null_mut()) == 0
                 || opacity != 255 { return false; }

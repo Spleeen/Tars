@@ -20,11 +20,13 @@ const RULE_NEW:i32=110;
 const RULE_BACK:i32=111;
 const RULE_PREV:i32=112;
 const RULE_NEXT:i32=113;
+const TEST_ALERT:i32=115;
+const NOTIFICATIONS:i32=116;
 const RULE_FIRST:i32=120;
 const RULE_PRESET:i32=140;
 const LOCATION_LINK:i32=150;
 const SUGGESTIONS:[Rule;4]=[
-    Rule{metric:1,level:90,seconds:30},
+    Rule{metric:1,level:90,seconds:60},
     Rule{metric:2,level:85,seconds:60},
     Rule{metric:4,level:90,seconds:120},
     Rule{metric:3,level:95,seconds:45},
@@ -58,6 +60,7 @@ impl Paint{
 }
 impl Drop for Paint{fn drop(&mut self){unsafe{DeleteObject(self.bg);DeleteObject(self.side);}}}
 struct Dialog{
+    surfaces:RefCell<Vec<std::rc::Rc<Surface>>>,
     hwnd:HWND,owner:HWND,page:usize,dpi:u32,paint:Paint,
     saved:Prefs,draft:Prefs,login:bool,saved_login:bool,
     controls:Vec<Control>,drives:Vec<(usize,String)>,selected:usize,hot:Option<usize>,icon:HICON,
@@ -112,7 +115,7 @@ impl Dialog{
         if win.is_null(){return win}
         wnd(win,WM_SETFONT,font as usize,0);
         if matches!(kind,Kind::Choice(_)|Kind::List|Kind::Button|Kind::Check(_)|Kind::Login){theme(win,self.paint.c.dark);}
-        if matches!(kind,Kind::List|Kind::Nav|Kind::Button|Kind::Check(_)|Kind::Login|Kind::Choice(_)){
+        if matches!(kind,Kind::List|Kind::Nav|Kind::AlertRow(..)|Kind::Button|Kind::Check(_)|Kind::Login|Kind::Choice(_)){
             unsafe{SetWindowSubclass(win,Some(track_control),id as usize,0);}
         }
         self.controls.push(Control{win,id,kind,pos:Bounds{x,y,w,h}});
@@ -177,6 +180,12 @@ impl Dialog{
     fn weather_fields(&self){
         let enabled=self.draft.on(Location);
         for c in &self.controls{
+            if c.id==LOCATION_LINK{
+                let automatic=crate::online::automatic(&self.draft);
+                let label=if automatic&&crate::online::location_disabled(){self.draft.t("Activer la localisation Windows  →","Enable Windows location  →")}else{self.draft.t("Localisation Windows  →","Windows location settings  →")};
+                unsafe{SetWindowTextW(c.win,wide(label).as_ptr());ShowWindow(c.win,if automatic{SW_SHOWNA}else{SW_HIDE});}
+                continue;
+            }
             let on=match c.kind{
                 Kind::Coordinate(..)=>enabled&&self.draft.on(Manual),
                 Kind::Cities|Kind::Check(Manual|ShowWind|ShowUv|RainNotice)=>enabled,
@@ -192,9 +201,7 @@ impl Dialog{
                 let localized=if self.draft.on(Language){value}else{value.replace('.',",")};
                 unsafe{SetWindowTextW(c.win,wide(&localized).as_ptr());}
             }
-            if c.id==LOCATION_LINK{
-                unsafe{ShowWindow(c.win,if crate::online::automatic(&self.draft)&&crate::online::location_disabled(){SW_SHOWNA}else{SW_HIDE});}
-            }
+
         }
     }
     fn modules(&self)->Vec<usize>{self.draft.order.into_iter().filter(|&m|m!=CLOCK&&(self.page!=HELP||m!=ALL)).collect()}
@@ -268,7 +275,9 @@ impl Dialog{
             if batch.is_null(){return false;}
             let r=&mut control.pos;let prev=*r;
             match control.id{
-                CONFIRM|IDOK|IDCANCEL=>{r.x+=dx;r.y+=dy;}
+                RULE_REMOVE=>r.y+=dy,
+                TEST_ALERT|NOTIFICATIONS|RULE_PREV|RULE_NEXT=>r.x+=dx,
+                CONFIRM|IDOK|IDCANCEL|RULE_BACK|RULE_SAVE=>{r.x+=dx;r.y+=dy;}
                 RESTORE=>r.x+=dx,
                 _ if r.x==20=>r.y+=dy,
                 _ if matches!(control.kind,Kind::Choice(_)|Kind::Coordinate(..)|Kind::Cities)=>{r.x+=dx-field_delta;r.w+=field_delta;}
@@ -277,6 +286,7 @@ impl Dialog{
                 _ if r.x==316&&r.w==old-348=>r.w+=dx,
                 _=>continue
             }
+            if self.editing&&self.page==6&&prev.x>=200&&prev.y<self.height-54{r.y+=(height/2)-(self.height/2);}
             if r.x==prev.x&&r.y==prev.y&&r.w==prev.w{continue;}
             let px=|v|crate::draw::px(v,self.dpi);
             batch=unsafe{DeferWindowPos(batch,control.win,null_mut(),px(r.x),px(r.y),px(r.w),px(r.h),SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOOWNERZORDER)};
@@ -302,12 +312,14 @@ impl Dialog{
         wnd(nav,LB_SETITEMHEIGHT,0,px(34,self.dpi)as isize);
         for j in 0..=ABOUT{wnd(nav,LB_ADDSTRING,0,wide(entry(&p,j).1).as_ptr()as isize);}
         wnd(nav,LB_SETCURSEL,self.page,0);
-        self.label(entry(&p,self.page).1,212,21,self.inner(),40,Kind::Title);
+        if !self.editing{self.label(entry(&p,self.page).1,212,21,if self.page==6{self.inner()-284}else{self.inner()},40,Kind::Title);}
         self.form();
         self.label(&format!("Version {VERSION}"),20,self.height-40,156,24,Kind::Hint);
+        if !self.editing{
         self.button(t("Annuler","Cancel"),IDCANCEL,self.width-338,self.height-54,98);
         self.button(t("Enregistrer","Save"),IDOK,self.width-232,self.height-54,116);
         self.button("OK",CONFIRM,self.width-108,self.height-54,84);
+        }
         if onscreen{wnd(hwnd,WM_SETREDRAW,1,0);}
         unsafe{RedrawWindow(hwnd,null(),null_mut(),RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);}
     }
@@ -315,6 +327,11 @@ impl Dialog{
 include!("options.rs");
 include!("settings_checks.rs");
 thread_local!{static REORDER:std::cell::Cell<Option<(usize,usize)>>=const{std::cell::Cell::new(None)};}
+thread_local!{
+    static HOVER:std::cell::Cell<HWND>=const{std::cell::Cell::new(null_mut())};
+    static DRAG_RULE:std::cell::Cell<Option<(usize,usize)>>=const{std::cell::Cell::new(None)};
+}
+const DROP_RULE:u32=WM_APP+48;
 const DROP_ROW:u32=WM_APP+47;
 fn move_indicator(p:&mut Prefs,from:usize,to:usize){
     if from>=COUNT-1||to>=COUNT-1{return;}
@@ -326,7 +343,7 @@ unsafe extern "system" fn track_control(hwnd:HWND,msg:u32,w:usize,l:isize,id:usi
             let Some(ctrl)=d.controls.iter().find(|c|c.win==hwnd)else{return false;};
             let Kind::Choice(ref opt)=ctrl.kind else{return false;};
             let r=client(hwnd);
-            let Ok(s)=Surface::new(r.right,r.bottom,d.dpi,false)else{return false;};
+            let Some(s)=d.surface(r.right,r.bottom)else{return false;};
             let w2=s.width as f32/s.scale;let h=s.height as f32/s.scale;
             let c=d.paint.c;
             let mut pt=pointer();ScreenToClient(hwnd,&mut pt);
@@ -347,6 +364,35 @@ unsafe extern "system" fn track_control(hwnd:HWND,msg:u32,w:usize,l:isize,id:usi
             true
         });
         if drawn{return 0;}
+    }
+    if (120..=131).contains(&id){
+        let parent=GetParent(hwnd);
+        if msg==WM_LBUTTONDOWN{DRAG_RULE.with(|v|v.set(Some((id,id))));}
+        if msg==WM_KEYDOWN&&GetKeyState(VK_CONTROL as i32)<0&&matches!(w as u16,VK_UP|VK_DOWN){
+            post(parent,DROP_RULE,id,if w==VK_UP as usize{id as isize-1}else{id as isize+1});return 0;
+        }
+        if matches!(msg,WM_CANCELMODE|WM_DESTROY|WM_CAPTURECHANGED){
+            if let Some((from,to))=DRAG_RULE.with(|v|v.take()){if to!=from&&!ctrl(parent,to as i32).is_null(){redraw(ctrl(parent,to as i32));}}
+        }
+        if matches!(msg,WM_MOUSEMOVE|WM_LBUTTONUP){
+            if let Some((from,old))=DRAG_RULE.with(|v|v.get()){
+                let pt=pointer();
+                let target=(120..=131).find(|&n|{
+                    let b=ctrl(parent,n);let mut rect=RECT::default();
+                    !b.is_null()&&GetWindowRect(b,&mut rect)!=0&&PtInRect(&rect,pt)!=0
+                }).unwrap_or(from as i32)as usize;
+                if msg==WM_LBUTTONUP{
+                    DRAG_RULE.with(|v|v.set(None));redraw(ctrl(parent,old as i32));
+                    if target!=from{
+                        DefSubclassProc(hwnd,WM_CANCELMODE,0,0);ReleaseCapture();
+                        post(parent,DROP_RULE,from,target as isize);return 0;
+                    }
+                }else if target!=old{
+                    DRAG_RULE.with(|v|v.set(Some((from,target))));redraw(ctrl(parent,old as i32));redraw(ctrl(parent,target as i32));
+                }
+                if from!=target{SetCursor(LoadCursorW(null_mut(),IDC_HAND));}
+            }
+        }
     }
     if id==ITEMS as usize{
         if matches!(msg,WM_CANCELMODE|WM_DESTROY|WM_CAPTURECHANGED|WM_KEYDOWN) || msg==WM_MOUSEMOVE&&w&1==0{
@@ -374,13 +420,13 @@ unsafe extern "system" fn track_control(hwnd:HWND,msg:u32,w:usize,l:isize,id:usi
     }
     if msg==WM_MOUSEMOVE{
         watch(hwnd);
-        if matches!(id,104|103|105|106|1|2)||id>500{redraw(hwnd);}
+        if HOVER.with(|v|v.replace(hwnd)!=hwnd){redraw(hwnd);}
         if id==NAV as usize{
             let sel=wnd(hwnd,LB_ITEMFROMPOINT,0,l)as usize;
             change(|d|{let v=if sel<=ABOUT{Some(sel)}else{None};if v!=d.hot{d.hot=v;redraw(hwnd);}});
         }
     }else if matches!(msg,WM_SETFOCUS|WM_KILLFOCUS|WM_LBUTTONUP|WM_LBUTTONDOWN){redraw(hwnd);}else if msg==WM_LEAVE{
-        if id==NAV as usize{change(|d|d.hot=None);}
+        HOVER.with(|v|if v.get()==hwnd{v.set(null_mut())});if id==NAV as usize{change(|d|d.hot=None);}
         redraw(hwnd);
     }else if msg==WM_KEYDOWN&&matches!(w as u16,VK_RETURN)&&id==NAV as usize{
         post(GetParent(hwnd),HIT,0,0);return 0;
@@ -388,6 +434,16 @@ unsafe extern "system" fn track_control(hwnd:HWND,msg:u32,w:usize,l:isize,id:usi
     DefSubclassProc(hwnd,msg,w,l)
 }
 impl Dialog{
+    // Reuse D2D targets during hover and resize. Never lend a target twice during nested paint.
+    fn surface(&self,w:i32,h:i32)->Option<std::rc::Rc<Surface>>{
+        let mut list=self.surfaces.try_borrow_mut().ok()?;
+        if let Some(i)=list.iter().position(|v|std::rc::Rc::strong_count(v)==1&&!v.resized(w,h,self.dpi)){
+            let v=list.remove(i);list.push(v.clone());return Some(v);
+        }
+        let v=std::rc::Rc::new(Surface::new(w,h,self.dpi,false).ok()?);
+        if list.len()>=12{list.remove(0);}
+        list.push(v.clone());Some(v)
+    }
     fn color(&self,h:HWND,dc:HDC)->isize{unsafe{
         let control=self.controls.iter().find(|c|c.win==h);
         let side=control.is_some_and(|c|c.pos.x<190);
@@ -405,7 +461,7 @@ impl Dialog{
         let mut r=client(self.hwnd);FillRect(dc,&r,self.paint.bg);r.right=px(186,self.dpi);FillRect(dc,&r,self.paint.side);
         for ctrl in self.controls.iter().filter(|v|matches!(v.kind,Kind::Coordinate(..)|Kind::Cities)){
             let pos=&ctrl.pos;let c=self.paint.c;
-            if let Ok(s)=Surface::new(px(pos.w+12,self.dpi),px(32,self.dpi),self.dpi,false){
+            if let Some(s)=self.surface(px(pos.w+12,self.dpi),px(32,self.dpi)){
                 let w=s.width as f32/s.scale;let focus=GetFocus()==ctrl.win;
                 s.begin(c.card);s.fill(0.,0.,w,32.,c.bg,5.);
                 s.stroke(0.,0.,w,32.,if focus{c.blue}else{c.line},5.,if focus{1.7}else{1.});
@@ -415,7 +471,7 @@ impl Dialog{
     }}
     fn draw(&self,d:&DRAWITEMSTRUCT){
         let Some(ctrl)=self.controls.iter().find(|v|v.win==d.hwndItem)else{return;};
-        let r=d.rcItem;let Ok(s)=Surface::new(r.right-r.left,r.bottom-r.top,self.dpi,false)else{return};
+        let r=d.rcItem;let Some(s)=self.surface(r.right-r.left,r.bottom-r.top)else{return};
         let w=s.width as f32/s.scale;let h=s.height as f32/s.scale;
         let c=&self.paint.c;let selected=d.itemState&ODS_SELECTED!=0;let focus=d.itemState&ODS_FOCUS!=0&&d.itemState&ODS_NOFOCUSRECT==0;
         let disabled=d.itemState&ODS_DISABLED!=0;
@@ -441,6 +497,9 @@ impl Dialog{
                 let hot=pt.x>=0&&pt.y>=0&&pt.x<s.width&&pt.y<s.height;
                 s.begin(c.card);
                 s.fill(0.,0.,w,h,if hot{mix(c.bg,c.blue,12)}else{c.bg},6.);
+                if let Some((src,dst))=DRAG_RULE.with(|v|v.get()){
+                    if src!=dst&&ctrl.id as usize==dst{s.fill(3.,if src<dst{h-3.}else{0.},w-6.,3.,c.blue,1.5);}
+                }
                 if *suggestion{s.icon("\u{e710}",6.,0.,25.,h,c.blue,12.);}else{s.dot(18.,h/2.,3.5,c.blue);}
                 s.label(label,34.,0.,w-214.,h,c.ink,13.,Left,true);
                 let limit=if rule.metric==5{String::new()}else{format!("≥ {} %",rule.level)};
@@ -451,7 +510,7 @@ impl Dialog{
             }
             Kind::Button=>{
                 s.begin(c.card);
-                let primary=ctrl.id==CONFIRM||ctrl.id==RULE_NEW;let link=matches!(ctrl.id,CONTACT|LOCATION_LINK);
+                let primary=matches!(ctrl.id,CONFIRM|RULE_NEW|RULE_SAVE);let link=matches!(ctrl.id,CONTACT|LOCATION_LINK);
                 let mut pt=pointer();unsafe{ScreenToClient(ctrl.win,&mut pt);}
                 let hot=pt.x>=0&&pt.y>=0&&pt.x<s.width&&pt.y<s.height;
                 let down=selected||wnd(ctrl.win,BM_GETSTATE,0,0)as u32&BST_PUSHED!=0;
@@ -482,10 +541,32 @@ impl Dialog{
         if s.finish(){s.blit(d.hDC,r.left,r.top);}
     }
     fn check_draw(&self,n:&NMCUSTOMDRAW)->Option<isize>{
+        if n.hdr.idFrom==ITEMS as usize&&!self.paint.c.high{
+            if n.dwDrawStage==CDDS_PREPAINT{return Some(CDRF_NOTIFYITEMDRAW as isize);}
+            if n.dwDrawStage!=CDDS_ITEMPREPAINT{return None;}
+            let i=n.dwItemSpec;
+            let name=if matches!(self.page,1|HELP){self.draft.name(*self.modules().get(i)?)}else{self.drives.get(i)?.1.as_str()};
+            let b=n.hdr.hwndFrom;
+            let state=wnd(b,LVM_GETITEMSTATE,i,(LVIS_STATEIMAGEMASK|LVIS_SELECTED|LVIS_FOCUSED)as isize)as u32;
+            let c=&self.paint.c;
+            let s=self.surface(client(b).right,n.rc.bottom-n.rc.top)?;
+            let (w,h)=(s.width as f32/s.scale,s.height as f32/s.scale);
+            s.begin(c.bg);
+            if state&LVIS_SELECTED!=0{s.fill(0.,0.,w,h,mix(c.bg,c.blue,18),3.);}
+            let y=(h-14.)/2.;
+            if state&LVIS_STATEIMAGEMASK==8192{
+                s.fill(2.,y,14.,14.,c.selected,3.);
+                s.icon("\u{e73e}",2.,y,14.,14.,c.positive,10.);
+            }else{s.stroke(2.,y,14.,14.,c.muted,3.,1.);}
+            s.label(name,23.,0.,w-29.,h,c.ink,13.,Left,false);
+            if state&LVIS_FOCUSED!=0&&unsafe{GetFocus()}==b{s.stroke(0.5,0.5,w-1.,h-1.,c.blue,3.,1.);}
+            if s.finish(){s.blit(n.hdc,0,n.rc.top);return Some(CDRF_SKIPDEFAULT as isize);}
+            return None;
+        }
         if n.dwDrawStage!=CDDS_PREPAINT{return None;}
         let ctrl=self.controls.iter().find(|v|v.win==n.hdr.hwndFrom&&matches!(v.kind,Kind::Login|Kind::Check(_)))?;
         let r=client(ctrl.win);
-        let s=Surface::new(r.right,r.bottom,self.dpi,false).ok()?;
+        let s=self.surface(r.right,r.bottom)?;
         let w=s.width as f32/s.scale;let h=s.height as f32/s.scale;
         let c=&self.paint.c;
         let on=wnd(ctrl.win,BM_GETCHECK,0,0)==1;let hot=n.uItemState&CDIS_HOT!=0;
@@ -554,7 +635,7 @@ fn apply(h:HWND)->bool{
     draft.sanitize();
     if !test{
         if login!=old&&!install::shortcut(true,login){error(&draft,"Impossible de modifier le lancement à l’ouverture de session.","Couldn’t change the sign-in setting.");return false;}
-        if !draft.save(){
+        if draft!=p&&!draft.save(){
             if login!=old{install::shortcut(true,old);}
             error(&p,"Impossible d’enregistrer les réglages.","Couldn’t save settings.");return false;
         }
@@ -566,8 +647,12 @@ fn apply(h:HWND)->bool{
         d.draft=draft;
         d.saved_login=login;
     });
-    if !test{post(owner,OPTIONS,0,0);}
-    unsafe{RedrawWindow(h,null(),null_mut(),RDW_INVALIDATE|RDW_ALLCHILDREN);}
+    if !test&&draft!=p{post(owner,OPTIONS,0,0);}
+    unsafe{
+        let button=ctrl(h,IDOK);
+        SetWindowTextW(button,wide(draft.t("✓ Enregistré","✓ Saved")).as_ptr());
+        SetTimer(h,3,1800,None);redraw(button);
+    }
     true
 }
 fn command(h:HWND,w:usize){
@@ -579,6 +664,15 @@ fn command(h:HWND,w:usize){
             if change(|d|d.editing){return;}
         }
         if apply(h)&&id==CONFIRM{unsafe{DestroyWindow(h);}}
+        return;
+    }
+    if id==NOTIFICATIONS{open(h,"ms-settings:notifications");return;}
+    if id==TEST_ALERT{
+        let p=change(|d|d.draft);
+        let caption=match toast(Some(p.t("Les alertes de Tars fonctionnent.","Tars alerts are working."))){
+            Ok(ToastState::Ready)=>p.t("Envoyé","Sent"),Ok(ToastState::Disabled)=>p.t("Bloqué","Blocked"),_=>p.t("Échec","Failed")
+        };
+        unsafe{let b=ctrl(h,TEST_ALERT);SetWindowTextW(b,wide(caption).as_ptr());redraw(b);SetTimer(h,4,3000,None);}
         return;
     }
     if id==LOCATION_LINK{open(h,"ms-settings:privacy-location");return;}
@@ -608,11 +702,12 @@ fn command(h:HWND,w:usize){
             d.collect();let p=&mut d.draft;
             let chosen=(p[RuleSlot]as usize).checked_sub(1);
             if id==RULE_REMOVE{
-                if let Some(i)=chosen{p.rules[i]=Rule::default();}
+                if let Some(i)=chosen{p.rules[i..].rotate_left(1);p.rules[MAX_RULES-1]=Rule::default();}
             }else{
                 let Some(i)=chosen.or_else(||p.rules.iter().position(|v|!v.valid()))else{return false;};
                 let rule=Rule{metric:p[RuleMetric]as u8,level:if p[RuleMetric]==5{100}else{p[Threshold]as u8},seconds:p[Duration]as u16};
                 if p.rules.iter().enumerate().any(|(j,&r)|j!=i&&r==rule){return false;}
+                let i=if chosen.is_none(){p.rules[..=i].rotate_right(1);0}else{i};
                 p.rules[i]=rule;d.first_rule=p.rules[..i].iter().filter(|r|r.valid()).count()/6*6;
             }
             p[RuleSlot]=0;p.sync_alert_flags();d.editing=false;d.render();true
@@ -663,6 +758,16 @@ unsafe extern "system" fn procedure(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
             AdjustWindowRectExForDpi(&mut r,STYLE,0,WS_EX_CONTROLPARENT,dpi(hwnd));
             let m=&mut *(l as *mut MINMAXINFO);m.ptMinTrackSize=POINT{x:r.right-r.left,y:r.bottom-r.top};return 0;
         }
+        DROP_RULE=>{
+            if change(|d|{
+                if d.page!=6||d.editing||!(120..=131).contains(&w)||!(120..=131).contains(&l){return false;}
+                let (a,b)=(w-120,l as usize-120);
+                if !d.draft.rules[a].valid()||!d.draft.rules[b].valid(){return false;}
+                if a<b{d.draft.rules[a..=b].rotate_left(1);}else{d.draft.rules[b..=a].rotate_right(1);}
+                d.first_rule=d.draft.rules[..b].iter().filter(|v|v.valid()).count()/6*6;
+                d.render();true
+            }){SetFocus(ctrl(hwnd,l as i32));}return 0;
+        }
         DROP_ROW=>{
             change(|d|{if d.page==1&&w<COUNT-1&&(l as usize)<COUNT-1{
                 d.collect();move_indicator(&mut d.draft,w,l as usize);d.selected=l as usize;d.render();
@@ -710,6 +815,12 @@ unsafe extern "system" fn procedure(hwnd:HWND,msg:u32,w:usize,l:isize)->isize{
             return 0;
         }
         WM_EXITSIZEMOVE=>{KillTimer(hwnd,1);post(hwnd,REFRESH,0,0);return 0;}
+        WM_TIMER if w==3||w==4=>{
+            KillTimer(hwnd,w);let p=change(|d|d.draft);
+            let b=ctrl(hwnd,if w==3{IDOK}else{TEST_ALERT});
+            if !b.is_null(){SetWindowTextW(b,wide(if w==3{p.t("Enregistrer","Save")}else{p.t("Tester","Test")}).as_ptr());redraw(b);}
+            return 0;
+        }
         WM_TIMER if w==1=>{KillTimer(hwnd,1);post(hwnd,REFRESH,0,0);return 0;}
         WM_SYSCOLORCHANGE|WM_SETTINGCHANGE|WM_THEMECHANGED=>{
             if !window().is_null(){post(hwnd,REFRESH,1,0);}
@@ -759,7 +870,7 @@ pub fn dispatch_settings(msg:&MSG)->bool{
                 if msg.wParam==VK_ESCAPE as usize{if change(|d|d.editing){post(h,WM_COMMAND,RULE_BACK as usize,0);}else{post(h,WM_CLOSE,0,0);}return true;}
                 let id=GetDlgCtrlID(focus);
                 if id==NAV{post(h,HIT,0,0);return true;}
-                if matches!(id,RULE_SAVE..=RULE_NEXT|120..=131|140..=143|LOCATION_LINK|UP|DOWN|CONTACT|RESTORE|IDCANCEL|IDOK|CONFIRM){post(h,WM_COMMAND,id as usize,0);return true;}
+                if matches!(id,RULE_SAVE..=RULE_NEXT|TEST_ALERT|NOTIFICATIONS|120..=131|140..=143|LOCATION_LINK|UP|DOWN|CONTACT|RESTORE|IDCANCEL|IDOK|CONFIRM){post(h,WM_COMMAND,id as usize,0);return true;}
                 post(h,WM_COMMAND,if change(|d|d.editing){RULE_SAVE}else{CONFIRM}as usize,0);return true;
             }
         }
@@ -795,7 +906,7 @@ pub fn show(owner:HWND,p:Prefs,drives:Vec<(usize,String)>,page:usize,simulation:
     }
     let login=if test{true}else{install::startup()};
     let c=Paint::new(&p,scale);
-    let dialog=Dialog{hwnd:h,owner,page:page.min(ABOUT),dpi:scale,paint:c,saved:p,draft:p,login,saved_login:login,
+    let dialog=Dialog{surfaces:RefCell::default(),hwnd:h,owner,page:page.min(ABOUT),dpi:scale,paint:c,saved:p,draft:p,login,saved_login:login,
         controls:Vec::new(),drives,selected:0,hot:None,icon:null_mut(),position:None,editing:false,first_rule:0,id:500,y:76,testing:test,width:w,height:MIN_H};
     DIALOG.with(|v|v.replace(Some(dialog)));
     set_icons(h,scale,false);change(|d|d.render());
@@ -806,10 +917,15 @@ pub fn show(owner:HWND,p:Prefs,drives:Vec<(usize,String)>,page:usize,simulation:
     }
     h
 }}
-pub fn preview(page:usize,dpi:u32,en:bool,dark:bool,wide:bool)->bool{unsafe{
+pub fn preview(page:usize,dpi:u32,en:bool,dark:bool,variant:usize)->bool{unsafe{
     let mut p=Prefs::default();p[Language]=en as i32;p[Appearance]=if dark{2}else{1};
-    let h=show(null_mut(),p,vec![(2,"Windows (C:)".into()),(3,"Documents et multimédia (D:)".into())],page,Some((dpi,if wide{820}else{MIN_W})));
+    let h=show(null_mut(),p,vec![(2,"Windows (C:)".into()),(3,"Documents et multimédia (D:)".into())],page,Some((dpi,if variant==2{820}else{MIN_W})));
     if h.is_null(){return false;}
+    if page==6&&variant>=3{
+        command(h,RULE_NEW as usize);
+        if variant>=4{command(h,RULE_SAVE as usize);}
+        if variant==5{command(h,RULE_FIRST as usize);}
+    }
     let r=client(h);
     let ok=if let Ok(canvas)=Surface::new(r.right,r.bottom,dpi,false){
         let dc=canvas.hdc();

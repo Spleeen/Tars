@@ -1,31 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
-<!-- Tars - Quatre colonnes de charge et seuils lumineux - 01/01/2027 - Nicolas Richard -->
+<!-- Tars - Signal de télémétrie sur quatre modules - 01/01/2027 - Nicolas Richard -->
 <defs>
- <linearGradient id="frame" x1="0" y1="0" x2="0.7" y2="1">
-  <stop stop-color="#375069"/><stop offset="1" stop-color="#0b182b"/>
+ <linearGradient id="frame" x1="0" y1="0" x2="0.35" y2="1">
+  <stop stop-color="#455668"/><stop offset="1" stop-color="#101827"/>
  </linearGradient>
- <linearGradient id="load" x1="0" y1="0" x2="0" y2="1">
-  <stop stop-color="#63ffbe"/><stop offset="0.56" stop-color="#14daac"/><stop offset="1" stop-color="#00b6d6"/>
+ <linearGradient id="face" x1="0" y1="0" x2="0.4" y2="1">
+  <stop stop-color="#253447"/><stop offset="1" stop-color="#08111f"/>
+ </linearGradient>
+ <linearGradient id="signal">
+  <stop stop-color="#16c8bc"/><stop offset=".48" stop-color="#5fffbe"/><stop offset="1" stop-color="#ceff8a"/>
  </linearGradient>
 </defs>
-<g transform="translate(4 0)">
- <rect y="29" width="27" height="92" rx="6" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
- <rect x="5" y="64" width="17" height="51" rx="3" fill="url(#load)"/>
- <rect x="5" y="56" width="17" height="4" rx="2" fill="#c6ffeb"/>
+<rect x="3" y="3" width="122" height="122" rx="31" fill="url(#frame)"/>
+<rect x="5" y="5" width="118" height="117" rx="29" fill="url(#face)"/>
+<g fill="#91dace" opacity=".13">
+ <rect x="20" y="55" width="19" height="42" rx="5"/>
+ <rect x="43" y="24" width="19" height="73" rx="5"/>
+ <rect x="66" y="39" width="19" height="58" rx="5"/>
+ <rect x="89" y="64" width="19" height="33" rx="5"/>
 </g>
-<g transform="translate(35 0)">
- <rect y="7" width="27" height="114" rx="6" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
- <rect x="5" y="25" width="17" height="90" rx="3" fill="url(#load)"/>
- <rect x="5" y="17" width="17" height="4" rx="2" fill="#c6ffeb"/>
-</g>
-<g transform="translate(66 0)">
- <rect y="7" width="27" height="114" rx="6" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
- <rect x="5" y="48" width="17" height="67" rx="3" fill="url(#load)"/>
- <rect x="5" y="40" width="17" height="4" rx="2" fill="#c6ffeb"/>
-</g>
-<g transform="translate(97 0)">
- <rect y="29" width="27" height="92" rx="6" fill="url(#frame)" stroke="#081828" stroke-width="2"/>
- <rect x="5" y="78" width="17" height="37" rx="3" fill="url(#load)"/>
- <rect x="5" y="70" width="17" height="4" rx="2" fill="#c6ffeb"/>
-</g>
+<path d="M17 69 H36 L51 35 L67 88 L79 57 L88 69 H108" fill="none" stroke="url(#signal)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="107" cy="69" r="6.5" fill="#ceff8a"/>
 </svg>

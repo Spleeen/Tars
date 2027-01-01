@@ -1,6 +1,6 @@
 # Tars
 
-**[Download Tars 3.7.0.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.7.0.0/Tars.3.7.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.7.0.0)
+**[Download Tars 3.8.0.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.8.0.0/Tars.3.8.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.8.0.0)
 
 Your PC slows down during a download. Click **I/O** on the Windows taskbar to see whether the drive is busy, how much space is left and how fast data is moving.
 
@@ -19,7 +19,7 @@ Choose **Combined** in **Settings** > **Indicators** to keep several readings be
 <details>
 <summary>Check processor load and available memory</summary>
 
-Compare time spent in applications and Windows with **CPU**. Open **Memory** to see how much RAM is available. You can also show the busiest apps, with related processes grouped by name.
+Compare time spent in applications and Windows with **CPU**. Open **Memory** to compare private process memory, other usage and available RAM in one bar. You can also show the busiest apps, with related processes grouped by name.
 
 </details>
 
@@ -41,13 +41,13 @@ Use **Sensors** for clocks and temperatures, then **Power** for CPU and GPU watt
 
 ## Get an alert when a problem lasts
 
-Open **Settings** > **Alerts**. Pick a preset or choose **Add an alert**, set a threshold and duration, then click **Add**. Each rule appears under **My alerts**. Click **Save** to apply your list.
+Open **Settings** > **Alerts**. Pick a preset or choose **Add an alert**, set a threshold and duration, then click **Add**. New rules appear at the top. Drag to reorder them and click **Save**. Choose **Test** to send a Windows notification.
 
 You can keep up to 12 independent rules. Each one sends a single notification and resets when the condition clears.
 
-## Check the next rain before heading out
+## Check for rain, snow or strong gusts
 
-Enable **Weather** and open its panel. Tars can use Windows location, fixed coordinates or up to five favorite cities. The taskbar shows the next likely rain beside the temperature. [How Tars uses your location](GUIDE.md#privacy-and-weather)
+Enable **Weather** and open its panel. Tars can use Windows location, fixed coordinates or up to five favorite cities. The taskbar shows the next likely rain or snow beside the temperature. A triangle marks gusts from 60 km/h. [How Tars uses your location](GUIDE.md#privacy-and-weather)
 
 <details>
 <summary>Look up sunset and the phase of the moon</summary>

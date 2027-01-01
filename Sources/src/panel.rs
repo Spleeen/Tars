@@ -234,9 +234,10 @@ impl<'a> Panel<'a>{
             }
             if self.state.editing&&!floating&&self.state.targets.len()>1{
                 if let Some(k)=id{
-                    s.dot(18.,y+9.,11.,c.selected);
-                    s.label("×",7.,y-3.,22.,22.,c.positive,17.,Center,true);
-                    self.region(6.,y-3.,25.,25.,Action::Remove(k),11.);
+                    let (x,cy)=(13.,y+10.);
+                    s.dot(x,cy,9.5,c.selected);
+                    for dy in [-3.25,3.25]{s.segment((x-3.25,cy-dy),(x+3.25,cy+dy),c.positive,1.65);}
+                    self.region(x-12.,cy-12.,24.,24.,Action::Remove(k),11.);
                 }
             }
             if floating{
@@ -324,7 +325,7 @@ impl<'a> Panel<'a>{
         let number=if id==SENSOR{p.degree(if p.on(GpuTemp){value}else{f.ct})}else{p.pct(value)};
         let tint=if id==SENSOR{c.heat(f)}else if value>33.{c.status(value)}else{c.ink};
         s.label(&number,20.+w*0.55,y+4.,w*0.45,28.,tint,18.,Right,true);
-        let tall=h-if id==CPU{88.}else{66.};
+        let tall=h-if id==CPU{88.}else if id==SENSOR{66.}else{46.};
         let gx=60.;let gy=y+36.;
         let gw=w-40.;
         plot(s,c,self.hist,which,secs,gx,gy,gw,tall,false,0);
@@ -344,11 +345,6 @@ impl<'a> Panel<'a>{
             s.label(&pieces.join("     "),20.,baseline+20.,w,20.,c.ink,12.5,Center,true);
         }else if id==SENSOR{
             s.label(&format!("GPU   {}         CPU   {}",p.degree(if p.on(GpuTemp){f.temp}else{-1.}),p.degree(if p.on(CpuTemp){f.ct}else{-1.})),20.,baseline,w,18.,c.ink,12.,Left,true);
-        }else{
-            let mut sum=0.;let mut n=0;
-            if let Some(last)=self.hist.back(){for r in self.hist.iter().rev().take_while(|r|last.ms-r.ms<=secs*1000){let a=which.channels(r).0;if a>=0.{sum+=a;n+=1;}}}
-            let avg=if n==0{-1.}else{(sum/n as f32)as f64};
-            s.label(&format!("{}  {}",p.t("Moyenne","Average"),p.small_pct(avg)),20.,baseline,w*0.5,18.,c.muted,12.,Left,false);
         }
         if !p.on(Tooltips){return;}
         if let Some((x2,y2))=self.state.pointer.filter(|&(x2,y2)|x2>=gx&&x2<=gx+gw&&y2>=gy&&y2<=gy+tall){
@@ -434,12 +430,25 @@ impl<'a> Panel<'a>{
         let(s,c,p,f,w,y)=(self.s,self.c,self.p,self.f,self.w-40.,self.y);
         ring(s,c,66.,y+59.,39.,f.mem(),c.status(f.mem()),&p.small_pct(f.mem()),"RAM");
         let x=124.;let len=w+20.-x;
-        for (i,(caption,n))in [(p.t("Utilisée","In use"),f.ram),(p.t("Disponible","Available"),f.total-f.ram),(p.t("Cache","Cached"),f.cache)].into_iter().enumerate(){
-            let t=y+12.+i as f32*26.;
-            s.label(caption,x,t,len*0.53,22.,c.muted,12.5,Left,false);
-            s.label(&p.size(n,false),x+len*0.53,t,len*0.47,22.,c.ink,12.5,Right,true);
+        let available=(f.total-f.ram).max(0.);
+        let private=f.private_ram>=0.&&f.private_ram<=f.ram;
+        let partitions=[
+            (p.t("Processus","Processes"),f.private_ram,c.blue),
+            (if private{p.t("Autre usage","Other in use")}else{p.t("Utilisée","In use")},f.ram-f.private_ram.max(0.),if private&&c.colors{c.amber}else{c.blue}),
+            (p.t("Disponible","Available"),available,c.gray)
+        ];
+        let mut start=x;
+        for (i,(caption,n,color))in partitions.into_iter().skip(usize::from(!private)).enumerate(){
+            let t=y+if private{9.}else{17.}+i as f32*26.;
+            s.dot(x+4.,t+11.,3.5,color);
+            s.label(caption,x+15.,t,len*0.56-15.,22.,c.muted,12.5,Left,false);
+            s.label(&p.size(n,false),x+len*0.56,t,len*0.44,22.,c.ink,12.5,Right,true);
+            if f.total>0.{
+                let segment=len*(n/f.total).clamp(0.,1.)as f32;
+                if segment>1.{s.fill(start,y+92.,segment-1.,7.,color,2.);}
+                start+=segment;
+            }
         }
-        meter(s,c,x,y+92.,len,6.,f.mem(),c.status(f.mem()));
     }
     fn vram(&self){
         let(s,c,p,f,w,y)=(self.s,self.c,self.p,self.f,self.w-40.,self.y);

@@ -9,7 +9,7 @@ impl Dialog{
                 if !self.testing&&!install::installed(){unsafe{EnableWindow(login,0);}}
                 self.y+=44;
                 self.combo(t("Langue","Language"),Language,&["Français","English"],&[]);
-                self.combo(t("Apparence","Appearance"),Appearance,&[t("Suivre le système","Use system setting"),t("Clair","Light"),t("Sombre","Dark"),t("Suivre la barre des tâches","Match the taskbar")],&[]);
+                self.combo(t("Apparence","Appearance"),Appearance,&[t("Suivre le système","Use system setting"),t("Suivre la barre des tâches","Match the taskbar"),t("Clair","Light"),t("Sombre","Dark")],&[0,3,1,2]);
                 self.combo(t("Actualisation","Update interval"),Seconds,&["1 s","2 s","5 s","10 s"],&[1,2,5,10]);
                 self.combo(t("Couleur d’accentuation","Accent color"),Accent,&[t("Bleu","Blue"),t("Violet","Purple"),t("Turquoise","Teal"),"Orange",t("Monochrome","Monochrome"),t("Vert","Green"),t("Accent Windows","Windows accent")],&[]);
                 self.y+=7;
@@ -76,25 +76,28 @@ impl Dialog{
                 let rows=p.rules.iter().enumerate().filter(|(_,r)|r.valid()).collect::<Vec<_>>();
                 let n=rows.len();
                 if !self.editing{
-                    if n<MAX_RULES{self.button(t("+   Ajouter une alerte","+   Add an alert"),RULE_NEW,212,self.y,186);self.y+=49;}
+                    self.button(t("Tester","Test"),TEST_ALERT,self.width-304,23,86);
+                    self.button(t("Notifications Windows","Windows notifications"),NOTIFICATIONS,self.width-210,23,186);
                     if self.first_rule>=n{self.first_rule=0;}
                     let first=self.first_rule;
-                    self.heading(&format!("{}   {n} / {MAX_RULES}",t("Mes alertes","My alerts")));
-                    if n==0{self.hint(t("Ajoute une alerte ou choisis un modèle.","Add an alert or choose a preset."),1);}
                     for &(i,rule) in rows.iter().skip(first).take(6){self.alert_row(*rule,RULE_FIRST+i as i32,false);}
+                    if n>0{self.y+=5;}
+                    if n<MAX_RULES{self.button(t("+   Ajouter une alerte","+   Add an alert"),RULE_NEW,212,self.y,186);}
                     if n>6{
-                        if first>0{self.button(t("Précédent","Previous"),RULE_PREV,212,self.y,112);}
-                        if first+6<n{self.button(t("Suivant","Next"),RULE_NEXT,212,self.y,112);}
+                        if first>0{self.button(t("Précédent","Previous"),RULE_PREV,self.width-136,self.y,112);}
+                        if first+6<n{self.button(t("Suivant","Next"),RULE_NEXT,self.width-136,self.y,112);}
                     }else if n<6{
                         let presets=SUGGESTIONS.iter().enumerate().filter(|(_,rule)|!rows.iter().any(|(_,v)|v.metric==rule.metric));
                         if presets.clone().next().is_some(){
-                            self.y+=9;self.heading(t("Modèles","Presets"));
+                            self.y+=54;self.heading(t("Modèles","Presets"));
                             for(i,&rule)in presets.take(6-n){self.alert_row(rule,RULE_PRESET+i as i32,true);}
                         }
                     }
                     return;
                 }
-                self.heading(if p[RuleSlot]==0{t("Nouvelle alerte","New alert")}else{t("Modifier l’alerte","Edit alert")});
+                self.y=(self.height-if p[RuleMetric]==5{158}else{202})/2;
+                self.add("Static",if p[RuleSlot]==0{t("Nouvelle alerte","New alert")}else{t("Modifier l’alerte","Edit alert")},Kind::Title,0,212,self.y,self.inner(),42,0x2081);
+                self.y+=62;
                 self.combo(t("Mesure","Metric"),RuleMetric,&["CPU",p.name(RAM),"GPU",t("Espace disque utilisé","Disk space used"),t("Perte de connexion","Connection lost")],&[1,2,3,4,5]);
                 if p[RuleMetric]!=5{
                     let values:Vec<_>=(1..=100).collect();
@@ -102,13 +105,9 @@ impl Dialog{
                 }
                 let mut times=vec![1,3,5,10,15,20,30,45,60,120,300,600];times.push(p[Duration]);times.sort_unstable();times.dedup();
                 self.choice(t("Durée minimale","Minimum duration"),Duration,times.iter().map(|&n|if n%60==0{format!("{} min",n/60)}else{format!("{n} s")}).collect(),times);
-                self.y+=6;
-                self.button(if p[RuleSlot]==0{t("Ajouter","Add")}else{t("Modifier","Update")},RULE_SAVE,212,self.y,120);
-                self.button(t("Retour","Back"),RULE_BACK,344,self.y,100);
-                if p[RuleSlot]!=0{self.button(t("Supprimer","Delete"),RULE_REMOVE,456,self.y,115);}
-                self.y+=52;
-                self.heading(t("Mes alertes","My alerts"));
-                for &(i,rule)in rows.iter().take(3){self.alert_row(*rule,RULE_FIRST+i as i32,false);}
+                self.button(t("Retour","Back"),RULE_BACK,self.width-254,self.height-54,100);
+                self.button(if p[RuleSlot]==0{t("Ajouter","Add")}else{t("Modifier","Update")},RULE_SAVE,self.width-144,self.height-54,120);
+                if p[RuleSlot]!=0{self.button(t("Supprimer","Delete"),RULE_REMOVE,212,self.height-54,115);}
             }
             7=>{
                 self.check(t("Température CPU","CPU temperature"),CpuTemp);
@@ -119,7 +118,7 @@ impl Dialog{
             }
             8=>{
                 self.check(t("Activer la météo et les éphémérides","Enable weather and solar times"),Location);
-                self.check(t("Prochaine pluie dans la barre","Next rain on the taskbar"),RainNotice);
+                self.check(t("Pluie et neige dans la barre","Rain and snow on the taskbar"),RainNotice);
                 self.check(t("Fixer les coordonnées","Use fixed coordinates"),Manual);
                 self.coordinates();
                 self.place_field(t("Villes favorites","Favorite cities"),p.cities_text(),Kind::Cities,180);

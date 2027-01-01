@@ -78,31 +78,11 @@ impl Panel<'_>{
             71..=77|85|86=>p.t("Neige","Snow"),80..=82=>p.t("Averses","Showers"),95..=99=>p.t("Orage","Thunderstorms"),_=>"—"
         };
         let icon=|x:f32,cy:f32,code:i32,night:bool|{
-            let ink=if c.dark{c.ink}else{c.muted};
-            if (0..=2).contains(&code){
-                let dx=x-if code>0{5.}else{0.};let dy=cy-if code>0{4.}else{0.};
-                if night{s.icon("\u{e708}",dx-11.,dy-11.,22.,22.,ink,17.);}
-                else{
-                    s.dot(dx,dy,5.3,c.amber);
-                    for i in 0..8{let a=i as f32*std::f32::consts::FRAC_PI_4;
-                        s.dot(dx+8.5*a.cos(),dy+8.5*a.sin(),1.1,c.amber);}
-                }
-            }
-            if code!=0{
-                let dy=cy+if code>=51{-3.}else{2.};
-                s.dot(x-6.,dy+1.,4.6,ink);s.dot(x,dy-1.,6.6,ink);s.dot(x+6.5,dy+1.,4.6,ink);
-                s.fill(x-6.,dy,12.,5.6,ink,0.);
-                if matches!(code,45|48){s.fill(x-9.,dy+8.,18.,1.5,ink,0.7);}
-                if code>=51{
-                    for i in -1..=1{let a=x+i as f32*6.;
-                        if matches!(code,71..=77|85|86){s.dot(a,cy+7.,1.7,ink);}
-                        else{s.trace(&[(a-1.,cy+9.),(a+1.,cy+5.)],cy+9.,if code>=95{c.amber}else{c.blue},0.,1.7,None);}
-                    }
-                }
-            }
+            let accent=if night{c.secondary()}else if code>=51&&code<95{c.blue}else{c.amber};
+            weather_symbol(s,x,cy,code,night,c.ink,accent,1.6);
         };
-        let at=v.at.get(11..).unwrap_or("");
-        let night=|t:&str|t<v.sunrise.as_str()||t>=v.sunset.as_str();
+        let clock=v.clock();let at=clock.as_str();
+        let night=|t:&str|v.is_night(t);
         match b{
             Block::Forecast=>{
                 let name=if v.city.is_empty(){p.name(WEATHER)}else{v.city.as_str()};
@@ -114,13 +94,15 @@ impl Panel<'_>{
                     s.label(&format!("↑ {}   ↓ {}",degrees(p,*hi),degrees(p,*lo)),20.+w*0.4,y+62.,w*0.6,24.,c.ink,14.,Right,true);
                 }
                 s.fill(20.,y+97.,w,1.,c.line,0.);
-                s.label(&format!("{}  {}",p.t("Ressenti","Feels like"),degrees(p,v.feels)),20.,y+103.,w*0.5,32.,c.muted,13.,Left,false);
+                s.label(&format!("{}  {}",p.t("Ressenti","Feels like"),degrees(p,v.feels)),20.,y+103.,w*0.38,32.,c.muted,13.,Left,false);
                 let note=if self.online.failed_weather{p.t("Indisponible","Unavailable").into()}
                     else{v.rain_label(p).unwrap_or_else(||if v.rain_hours>=24{p.t("Pas de pluie","No rain").into()}else{format!("{} km/h",p.num(v.wind,0))})};
-                s.label(&note,20.+w*0.5,y+103.,w*0.5,32.,c.blue,13.,Right,true);
-                let wind=if v.gust>v.wind{format!("{} {:.0}   {} {:.0} km/h",p.t("Vent","Wind"),v.wind,p.t("Rafales","Gusts"),v.gust)}else{format!("{} {:.0} km/h",p.t("Vent","Wind"),v.wind)};
-                s.label(&wind,20.,y+133.,w-63.,24.,if v.gust>=60.{c.amber}else{c.muted},12.5,Left,true);
-                if v.uv_now>=0.{s.label(&format!("UV {:.0}",v.uv_now),20.+w-62.,y+133.,62.,24.,c.ink,13.,Right,true);}
+                s.label(&note,20.+w*0.38,y+103.,w*0.62,32.,c.blue,12.5,Right,true);
+                let strong=v.gust>=60.;
+                let wind=if v.gust>v.wind{format!("{} {:.0} km/h    {} {:.0} km/h",p.t("Vent","Wind"),v.wind,p.t("Rafales","Gusts"),v.gust)}else{format!("{} {:.0} km/h",p.t("Vent","Wind"),v.wind)};
+                let dx=if strong{gust_marker(s,26.,y+145.,c.amber);16.}else{0.};
+                s.label(&wind,20.+dx,y+133.,w-55.-dx,24.,if strong{c.amber}else{c.muted},12.,Left,true);
+                if v.uv_now>=0.{s.label(&format!("UV {:.0}",v.uv_now),20.+w-54.,y+133.,54.,24.,uv_color(c,v.uv_now,c.ink),13.,Right,true);}
             }
             Block::Hours=>{
                 let ww=w/6.;let mut col=0;
@@ -140,7 +122,7 @@ impl Panel<'_>{
                     }
                     let x=20.+ww*col as f32;col+=1;
                     s.label(hour,x,y+7.,ww,20.,c.muted,12.,Center,true);
-                    icon(x+ww/2.,y+41.,v.hourly_codes.get(i).copied().unwrap_or(3),night(hour));
+                    icon(x+ww/2.,y+41.,v.hourly_codes.get(i).copied().unwrap_or(3),v.day_flags.get(i).copied().flatten().map_or_else(||night(hour),|day|!day));
                     s.label(&degrees(p,*temp),x,y+57.,ww,24.,c.ink,14.,Center,true);
                 }
             }
@@ -188,7 +170,7 @@ impl Panel<'_>{
                 if minutes(next).is_some(){
                     s.label(&format!("{} {next}",p.t("Jusqu’à","Until")),55.,y+29.,w-103.,18.,c.muted,12.,Left,false);
                 }
-                if v.uv>=0.{s.label(&format!("UV max  {:.0}",v.uv),20.+w-82.,y+11.,82.,24.,c.muted,12.,Right,true);}
+                if v.uv>=0.{s.label(&format!("UV max  {:.0}",v.uv),20.+w-82.,y+11.,82.,24.,uv_color(c,v.uv,c.muted),12.,Right,true);}
                 let arc=|m:f32|{
                     let q=if m<a{(m-a)/a.max(1.)*0.5}else if m>b{1.+(m-b)/(1440.-b)*0.5}else{(m-a)/(b-a)};
                     (20.+w*m/1440.,y+95.-26.*(q*std::f32::consts::PI).sin())
@@ -215,16 +197,12 @@ impl Panel<'_>{
                 let (x,cy)=arc(t);
                 s.dot(x,cy,6.4,c.card);s.dot(x,cy,4.7,ink);
                 let day=(b-a) as u32;
-                let night=minutes(&v.tomorrow_sunrise).map(|r|(1440.-b+r)as u32);
-                if let Some(duration)=night{
-                    let split=w*day as f32/(day+duration)as f32;
-                    s.fill(20.,y+150.,(split-1.).max(0.),3.,c.amber,1.5);
-                    s.fill(20.+split+1.,y+150.,(w-split-1.).max(0.),3.,moon,1.5);
-                }
-                s.label(&format!("{}  {}",p.t("Jour","Day"),solar_duration(day)),20.,y+156.,w*0.5,23.,c.ink,12.5,Left,true);
-                if let Some(n)=night{
-                    s.label(&format!("{}  {}",p.t("Nuit","Night"),solar_duration(n)),20.+w*0.5,y+156.,w*0.5,23.,c.ink,12.5,Right,true);
-                }
+                let darkness=1440-day;
+                s.fill(20.,y+150.,w,3.,moon,1.5);
+                s.fill(arc(a).0,y+150.,w*(b-a)/1440.,3.,c.amber,1.5);
+                s.dot(arc(t).0,y+151.5,3.3,c.ink);
+                s.label(&format!("{}  {}",p.t("Jour","Day"),solar_duration(day)),20.,y+156.,w*0.5,23.,c.amber,12.5,Left,true);
+                s.label(&format!("{}  {}",p.t("Nuit","Night"),solar_duration(darkness)),20.+w*0.5,y+156.,w*0.5,23.,moon,12.5,Right,true);
             }
             _=>{}
         }

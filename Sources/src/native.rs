@@ -42,6 +42,30 @@ pub fn set_icons(hwnd:HWND,dpi:u32,clean:bool){unsafe{
         if !old.is_null()&&old!=ico{DestroyIcon(old);}
     }
 }}
+// A status check never posts a notification. Respect Windows and per-app policy.
+#[derive(Debug,PartialEq,Eq)]
+pub enum ToastState{Ready,Disabled,FirstUse}
+pub fn toast(message:Option<&str>)->windows::core::Result<ToastState>{
+    use windows::{core::HSTRING,Data::Xml::Dom::XmlDocument,UI::Notifications::{ToastNotification,ToastNotificationManager,NotificationSetting}};
+    let notifier=ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP_ID))?;
+    // A new sender may have no notification record until its first Show.
+    // Send through Windows only. It applies the user's notification and focus settings.
+    match notifier.Setting(){
+        Ok(NotificationSetting::Enabled)=>{},
+        Ok(_)=>return Ok(ToastState::Disabled),
+        Err(e) if e.code().0 as u32==0x80070490=>{
+            if message.is_none(){return Ok(ToastState::FirstUse);}
+        }
+        Err(e)=>return Err(e)
+    }
+    if let Some(message)=message{
+        let body=message.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;");
+        let doc=XmlDocument::new()?;
+        doc.LoadXml(&HSTRING::from(format!(r#"<toast><visual><binding template="ToastGeneric"><text>Tars</text><text>{body}</text></binding></visual></toast>"#)))?;
+        notifier.Show(&ToastNotification::CreateToastNotification(&doc)?)?;
+    }
+    Ok(ToastState::Ready)
+}
 pub fn notification(hwnd:HWND,p:&Prefs,operation:u32,message:Option<(&str,&str)>)->bool{unsafe{
     let mut n=NOTIFYICONDATAW{cbSize:size_of::<NOTIFYICONDATAW>()as u32,hWnd:hwnd,uID:1,uCallbackMessage:NOTIFY,..Default::default()};
     let copy=|dest:&mut[u16],s:&str|{let max=dest.len()-1;for(a,b)in dest.iter_mut().take(max).zip(s.encode_utf16()){*a=b;}};

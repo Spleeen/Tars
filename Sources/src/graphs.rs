@@ -133,26 +133,56 @@ pub struct Gesture{
 fn strip_ink(c:&Theme)->u32{
     if c.high{c.ink}else if c.dark{0xffffff}else{0x10131a}
 }
-fn sky_symbol(s:&Surface,x:f32,y:f32,code:i32,night:bool,ink:u32){
-    let sun=code==0||code==1||code==2;
-    if sun{
-        let (a,b)=if code==0{(x,y)}else{(x-4.,y-2.)};
+pub fn uv_color(c:&Theme,uv:f64,neutral:u32)->u32{
+    if c.high||c.amber==c.ink||uv<0.{return neutral;}
+    match uv.round() as u32{
+        0=>neutral,1..=2=>c.green,3..=5=>if c.dark{0xffda62}else{0x805800},
+        6..=7=>c.amber,8..=10=>c.red,_=>if c.dark{0xff92d4}else{0x9b005a}
+    }
+}
+pub fn gust_marker(s:&Surface,x:f32,y:f32,ink:u32){
+    let pts=[(x-5.,y+4.),(x,y-5.),(x+5.,y+4.),(x-5.,y+4.)];
+    for edge in pts.windows(2){s.segment(edge[0],edge[1],ink,1.15);}
+    s.fill(x-0.65,y-1.6,1.3,2.7,ink,0.6);s.dot(x,y+2.3,0.7,ink);
+}
+pub fn weather_symbol(s:&Surface,x:f32,y:f32,code:i32,night:bool,ink:u32,accent:u32,k:f32){
+    let cloudy=code!=0;
+    let wet=code>=51;
+    let snow=matches!(code,71..=77|85|86);
+    if night||code<=2{
+        let (a,b)=if cloudy{(x-4.9*k,y-3.1*k)}else{(x,y)};
         if night{
-            for j in -5..5{
-                let dy=j as f32+0.5;let r=(25.-dy*dy).sqrt();let cut=(25.-(dy+2.).powi(2)).max(0.).sqrt();
-                s.fill(a-r,b+j as f32,(r+3.-cut).clamp(0.,2.*r),1.,ink,0.);
+            for j in -9..9{
+                let dy=(j as f32+0.5)*0.5;
+                let r=(20.25-dy*dy).max(0.).sqrt();
+                let cut=(18.0-(dy+1.9).powi(2)).max(0.).sqrt();
+                s.fill(a-r*k,b+(dy-0.25)*k,(r+2.9-cut).clamp(0.,2.*r)*k,0.66*k,accent,0.);
             }
         }else{
-            s.dot(a,b,3.3,ink);
-            for j in 0..8{let t=j as f32*std::f32::consts::FRAC_PI_4;s.dot(a+5.4*t.cos(),b+5.4*t.sin(),0.85,ink);}
+            s.dot(a,b,3.*k,accent);
+            for j in 0..8{let t=j as f32*std::f32::consts::FRAC_PI_4;s.dot(a+5.*k*t.cos(),b+5.*k*t.sin(),0.74*k,accent);}
         }
     }
-    if code!=0{
-        let b=y+if code>=51{-1.5}else{1.};
-        s.dot(x-4.,b+0.5,3.,ink);s.dot(x,b-1.,4.5,ink);s.dot(x+4.,b+0.5,3.,ink);
-        s.fill(x-4.,b,8.,3.5,ink,0.);
-        if code>=51{for i in [-4.,0.,4.]{s.fill(x+i-0.75,y+3.4,1.5,2.4,ink,0.75);}}
+    if !cloudy{return;}
+    let x=x+if night||code<=2{1.6*k}else{0.};
+    let b=y+if wet||matches!(code,45|48){-0.8*k}else{1.8*k};
+    s.dot(x-3.6*k,b,2.7*k,ink);s.dot(x,b-1.1*k,3.8*k,ink);s.dot(x+3.6*k,b+0.15*k,2.55*k,ink);
+    s.fill(x-3.6*k,b,7.2*k,2.7*k,ink,0.);
+    if wet{
+        for j in [-1.,0.,1.]{
+            let dx=x+j*4.3*k;let dy=y+if j==0.{5.8*k}else{4.6*k};
+            if snow{
+                for i in 0..3{let t=i as f32*std::f32::consts::PI/3.;
+                    let (u,v)=(1.68*k*t.sin(),1.68*k*t.cos());
+                    s.segment((dx-u,dy-v),(dx+u,dy+v),ink,(0.78*k).max(0.9));}
+            }else{s.segment((dx+0.6*k,dy-1.45*k),(dx-0.6*k,dy+1.05*k),accent,1.25*k);}
+        }
+    }else if matches!(code,45|48){
+        for dy in [3.8,6.]{s.fill(x-5.*k,y+dy*k,10.*k,k,ink,0.5*k);}
     }
+}
+fn sky_symbol(s:&Surface,x:f32,y:f32,code:i32,night:bool,ink:u32){
+    weather_symbol(s,x,y,code,night,ink,if night&&code>0{mix(ink,0x9272ff,60)}else{ink},0.96);
 }
 pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&Online,state:Gesture){
     let full=s.height as f32/s.scale;let mid=full*0.5;
@@ -202,40 +232,43 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
             WEATHER|ASTRO=>{
                 if m==WEATHER{
                     if let Some(v)=online.weather.as_ref().filter(|_|!online.failed_weather){
-                        let at=v.at.get(11..).unwrap_or("");
-                        let night=at<v.sunrise.as_str()||at>=v.sunset.as_str();
+                        let night=v.is_night(&v.clock());
                         let rain=p.on(RainNotice);
                         let detail=p.on(ShowWind)||p.on(ShowUv);
                         let temp=degrees(p,v.temp);
                         let wind=format!("{:.0}",if v.gust>=60.{v.gust}else{v.wind});
                         let uv=if v.uv_now>=0.{format!("{:.0}",v.uv_now)}else{"—".to_string()};
                         let gust=v.gust>=60.;
-                        let speed=if gust{p.t("Raf.","Gust")}else{p.t("Vent","Wind")};
+                        let wind_color=if gust{c.amber}else{normal};
+                        let wind_row=|left:f32,top:f32|{
+                            let symbol=x+left+6.;
+                            if gust{gust_marker(s,symbol,mid+top+lh*0.5,wind_color);}
+                            else{
+                                let cy=mid+top+lh/2.;
+                                s.fill(symbol-5.,cy-0.5,10.,1.,normal,0.5);
+                                s.fill(symbol-3.,cy-3.,6.,1.,normal,0.5);
+                                s.fill(symbol-3.,cy+2.,7.,1.,normal,0.5);
+                            }
+                            text(&format!("{wind} km/h"),left+12.,top,w-left-14.,lh,wind_color,10.,Right);
+                        };
+                        let uv_label=format!("UV {uv}");
+                        let uv_ink=uv_color(c,v.uv_now,normal);
                         if rain{
                             sky_symbol(s,x+11.,mid-lh*0.5,v.code,night,normal);
-                            text(&temp,20.,-lh,if detail{33.}else{w-20.},lh,normal,digits,Left);
-                            let time=v.rain_time(p);
-                            let note=if let Some(t)=time{format!("{} {t}",p.t("Pluie","Rain"))}
-                                else if v.rain_hours>=24{p.t("Pas de pluie","No rain").into()}else{"—".into()};
-                            let alert=if gust&&p.on(ShowWind){c.amber}else{normal};
+                            text(&temp,21.,-lh,if detail{28.}else{w-21.},lh,normal,digits,Left);
+                            let note=v.event(p,true).unwrap_or_else(||if v.rain_hours>=24{p.t("Pas de pluie","No rain").into()}else{"—".into()});
+                            if p.on(ShowWind){wind_row(47.,-lh);}
+                            else if p.on(ShowUv){text(&uv_label,48.,-lh,w-50.,lh,uv_ink,11.,Right);}
                             let both=p.on(ShowWind)&&p.on(ShowUv);
-                            if detail{
-                                let extra=if p.on(ShowWind){format!("{wind} km/h")}else{format!("UV {uv}")};
-                                text(&extra,47.,-lh,54.,lh,alert,10.5,Right);
-                            }
-                            if both{
-                                let short=note.replace(". "," ");
-                                text(&short,0.,-1.,72.,lh,normal,if short.chars().count()>13{9.5}else{10.},Center);
-                                text(&format!("UV {uv}"),72.,-1.,30.,lh,normal,10.5,Right);
-                            }else{
-                                text(&note,1.,-1.,w-2.,lh,normal,if note.chars().count()>13{10.}else{11.},Center);
-                            }
+                            let space=if both{w-33.}else{w-2.};
+                            text(&note,1.,-1.,space,lh,normal,if note.chars().count()>13{9.5}else{10.5},Center);
+                            if both{text(&uv_label,w-32.,-1.,30.,lh,uv_ink,10.5,Right);}
                         }else{
-                            let width=if detail{34.}else{w};
+                            let width=if detail{32.}else{w};
                             sky_symbol(s,x+width/2.,mid-lh*0.5,v.code,night,normal);
                             text(&temp,0.,-1.,width,lh,normal,digits,Center);
-                            if p.on(ShowWind){text(&format!("{speed} {wind}"),width,-lh,w-width,lh,if gust{c.amber}else{normal},10.5,Center);}
-                            if detail{text(&if p.on(ShowUv){format!("UV {uv}")}else{"km/h".into()},width,if p.on(ShowWind){-1.}else{-lh/2.},w-width,lh,normal,11.,Center);}
+                            if p.on(ShowWind){wind_row(width,if p.on(ShowUv){-lh}else{-lh/2.});}
+                            if p.on(ShowUv){text(&uv_label,width,if p.on(ShowWind){-1.}else{-lh/2.},w-width,lh,uv_ink,11.,Center);}
                         }
                         continue;
                     }

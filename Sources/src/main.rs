@@ -21,6 +21,7 @@ fn main(){
     let args:Vec<_>=std::env::args().collect();
     if args.get(1).is_some_and(|s|s=="--sensor"){driver::serve();return;}
     unsafe{windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null_mut(),2);}
+    unsafe{let _=windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(windows::core::PCWSTR(wide(model::APP_ID).as_ptr()));}
     use windows_sys::Win32::Networking::WinSock::*;
     let mut wsa=WSADATA::default();
     let sockets=unsafe{WSAStartup(0x0202,&mut wsa)}==0;
@@ -32,6 +33,7 @@ fn main(){
         Some("--test-tiles")=>desktop::test_tiles(),
         Some("--test-open")=>settings::check_open(),
         Some("--stack-test")=>visibility::stack_test(),
+        Some("--notification-status")=>match native::toast(None){Ok(enabled)=>{checks::report(&format!("notifications={enabled:?}"));true},Err(e)=>{checks::report(&format!("{e}"));false}},
         Some("--status")=>checks::status(),
         Some("--selftest")=>checks::selftest(),
         Some("--preview")=>checks::preview(&args),

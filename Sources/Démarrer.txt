@@ -1,10 +1,10 @@
-Tars 3.7.0.0   -   01/01/2027
+Tars 3.8.0.0   -   01/01/2027
 
 INSTALLER
 Depuis GitHub, télécharge directement le fichier .exe de la dernière version.
 Depuis une compilation locale, suis les étapes ci-dessous.
 1. Ouvre le dossier Build à la racine du projet.
-2. Double-clique sur Tars 3.7.0.0.exe.
+2. Double-clique sur Tars 3.8.0.0.exe.
 3. Les mesures apparaissent dans la barre des tâches.
 
 Ce fichier suffit. Aucun outil de développement à installer.
@@ -35,7 +35,7 @@ PROJET
 Build contient l’installateur. Sources contient le code modifiable.
 
 ENGLISH
-Open Build and double-click Tars 3.7.0.0.exe. No developer tools are needed.
+Open Build and double-click Tars 3.8.0.0.exe. No developer tools are needed.
 Right-click an indicator and select Réglages, then Langue > English and Save.
 Click a metric to open its panel. Drag a block over another to change the order.
 Shift + drag moves the group in the free space on the taskbar. Escape cancels.

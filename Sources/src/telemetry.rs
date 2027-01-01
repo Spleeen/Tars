@@ -334,8 +334,12 @@ impl Collector{
                 self.perf_next=ms+5000;
             }
             if matches!(open,CPU|RAM){(f.cache,f.total_procs,f.threads)=self.info;}
-            if p.apps(open){
+            if open==RAM||p.apps(open){
                 if ms.saturating_sub(self.process.stamp)>=if fast{140}else{500}{let net=if open==NET{self.network.apps(&mut f)}else{HashMap::new()};self.process.update(ms,&f.gpu_pids,&net);}
+                if open==RAM&&self.process.grouped&&ms.saturating_sub(self.process.stamp)<600{
+                    let bytes=self.process.rows.iter().map(|r|r.ram as f64).sum::<f64>();
+                    if bytes>0.&&bytes<=f.ram{f.private_ram=bytes;}
+                }
                 f.ranking_ready=self.process.stamp>0&&(open==RAM||self.process.warm());
             }else if self.process.stamp!=0&&ms.saturating_sub(self.process.stamp)>30000{self.process=ProcessCache::default();}
         }

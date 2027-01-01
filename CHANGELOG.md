@@ -1,5 +1,13 @@
 # Release notes
 
+## 3.8.0.0 - 01/01/2027
+
+- Tell rain from snow at a glance, including at night. Check gusts and UV on the taskbar and follow daylight in the selected location.
+- Add a rule at the top of Alerts, drag it into place and test Windows notifications. New CPU alerts start with a one-minute duration.
+- See how much memory processes use, how much is in use elsewhere and how much is available.
+- Get a visible confirmation when saving settings. Tars reuses drawing surfaces and skips unnecessary settings reloads.
+- Recognize Tars by its new signal icon. In Match the taskbar mode, panels follow the Windows transparency preference.
+
 ## 3.7.0.0 - 01/01/2027
 
 - Follow the daylight and night sections of the solar path. Sunrise and sunset have their own icons at the horizon, and the marker shows the latest local forecast time.

@@ -1,4 +1,4 @@
-// Tars - Installation par utilisateur et retour arrière - 31/12/2026 - Nicolas Richard
+// Tars - Installation par utilisateur et retour arrière - 01/01/2027 - Nicolas Richard
 use crate::{model::*,wide};
 use std::{env,fs,io,os::windows::{fs::MetadataExt,process::CommandExt},path::{Path,PathBuf},process::Command,ptr::{null,null_mut}};
 use windows::{core::{Interface,PCWSTR},Win32::{System::Com::{CoCreateInstance,IPersistFile,STGM_READ,CLSCTX_INPROC_SERVER},UI::Shell::{IShellLinkW,ShellLink}}};
@@ -50,7 +50,7 @@ pub fn shortcut(start:bool,on:bool)->bool{
     if path.exists(){
         if !own_link(start){return false;}
         if !on{return fs::remove_file(path).is_ok();}
-        return true;
+        if start{return true;}
     }
     if !on{return true;}
     let exe=install_path();
@@ -60,6 +60,10 @@ pub fn shortcut(start:bool,on:bool)->bool{
         let persist:IPersistFile=link.cast()?;
         let name=wide(&exe.to_string_lossy());let name=PCWSTR(name.as_ptr());
         link.SetPath(name)?;link.SetIconLocation(name,0)?;
+        let props:windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore=link.cast()?;
+        let val=windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from(APP_ID);
+        props.SetValue(&windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID,&val)?;
+        props.Commit()?;
         link.SetWorkingDirectory(PCWSTR(wide(&exe.parent().unwrap().to_string_lossy()).as_ptr()))?;
         persist.Save(PCWSTR(wide(&path.to_string_lossy()).as_ptr()),true)
     }})();

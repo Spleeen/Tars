@@ -79,7 +79,7 @@ pub fn fixture(en:bool,empty:bool)->(Prefs,Frame,History,Online){
     f.raw.disks[2]=512.*1073741824.;f.raw.free[2]=68.*1073741824.;f.labels[2]="Windows".into();
     f.dns="192.0.2.1".into();f.ping=Some(2);f.index=3;f.adapter="Ethernet".into();f.mbps=1000.;f.ip="192.0.2.18".into();a.address="203.0.113.8".into();
     f.core=vec![22.,67.,42.,16.];f.avg=[27.,54.,36.];f.threads=1572;f.total_procs=118;f.uptime=9237;
-    f.raw.tx_total=1420.*1048576.;f.raw.rx_total=14.*1073741824.;f.cache=3267.*1048576.;
+    f.raw.tx_total=1420.*1048576.;f.raw.rx_total=14.*1073741824.;f.private_ram=5.8*1073741824.;f.cache=3267.*1048576.;
     for(i,(name,count,mem,v)) in [("Chrome",14,2936,12.7),("Photos",1,844,6.1),("Explorer",3,527,3.8),("Spotify",5,474,2.4),("Discord",6,327,1.3)].into_iter().enumerate(){
         f.processes.push(ProcessInfo{name:name.to_string(),count,ram:mem*1048576,cpu:v,gpu:v,net:(8-i)as f64,read:1750000./(1.+i as f64),write:289000./(1.+i as f64)});
     }
@@ -96,7 +96,7 @@ pub fn fixture(en:bool,empty:bool)->(Prefs,Frame,History,Online){
         record(&mut h,&f,&p);
     }
     a.weather=Some(Weather{city:"Paris".into(),temp:16.5,feels:15.8,wind:12.,gust:25.,uv_now:2.,uv:4.,
-        code:2,daily_codes:vec![2,3,61,1,80,3,2],hourly_codes:vec![1,2,3,3,61,61],
+        offset:None,day_flags:vec![],next_snow:String::new(),code:2,daily_codes:vec![2,3,61,1,80,3,2],hourly_codes:vec![1,2,3,3,61,61],
         at:"2026-10-01T09:45".into(),rain_hours:144,next_rain:"2026-10-01T14:00".into(),tomorrow_sunrise:"07:28".into(),
         sunrise:"07:26".into(),sunset:"19:42".into(),
         days:(1..=7).map(|d|(format!("2026-10-{d:02}"),d as f64+5.,18.+(d%3)as f64,10.*d as f64)).collect(),
@@ -107,12 +107,20 @@ fn arg(args:&[String],index:usize,fallback:usize)->usize{args.get(index).and_the
 pub fn preview(args:&[String])->bool{
     let mode=arg(args,2,11);let dpi=arg(args,3,96).clamp(96,240)as u32;
     let en=arg(args,4,0)!=0;let dark=arg(args,5,1)!=0;let variant=arg(args,6,0);
-    let(mut p,f,h,o)=fixture(en,variant==1);
+    let(mut p,f,h,mut o)=fixture(en,variant==1);
+    if variant==5{
+        if let Some(v)=o.weather.as_mut(){
+            v.code=86;v.gust=84.;v.uv_now=0.;v.at="2026-10-01T22:30".into();
+            v.next_rain="2026-10-03T05:00".into();v.next_snow="2026-10-02T03:00".into();
+            v.hourly_codes=vec![2,3,61,73,86,95];v.day_flags=vec![Some(false);6];
+            for(i,hour) in v.hours.iter_mut().take(6).enumerate(){hour.0=format!("{:02}:00",(23+i)%24);}
+        }
+    }
     p[GraphStyle]=arg(args,7,1).min(2)as i32;p[DiskStyle]=p[GraphStyle];
     let c=Theme::new(&p,dark);
-    if mode>=12{return crate::settings::preview(mode-12,dpi,en,dark,variant==2);}
+    if mode>=12{return crate::settings::preview(mode-12,dpi,en,dark,variant as usize);}
     if mode==11{
-        if variant==4{p[Visible]|=1<<WEATHER;}
+        if matches!(variant,4|5){p[Visible]|=1<<WEATHER;}
         p[Mode]=arg(args,7,0).min(3)as i32;
         let l=layout(&p,Slot{left:0,right:2400,top:0,bottom:px(40,dpi),dpi});
         let Ok(s)=Surface::new(l.width,l.slot.height(),dpi,false)else{return false};

@@ -268,7 +268,13 @@ impl App{
         if (old.left,old.top,old.right-old.left,old.bottom-old.top)!=(x,y,width,height){
             unsafe{SetWindowPos(self.popup,HWND_TOPMOST,x,y,width,height,SWP_NOACTIVATE|SWP_NOREDRAW);}
         }
-        let alpha=255;
+        let alpha=if self.palette.high||self.prefs[Appearance]!=3{255}else{unsafe{
+            use windows_sys::Win32::System::Registry::*;
+            let mut enabled=1u32;let mut size=4;
+            RegGetValueW(HKEY_CURRENT_USER,crate::wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").as_ptr(),crate::wide("EnableTransparency").as_ptr(),RRF_RT_REG_DWORD,null_mut(),(&mut enabled as *mut u32).cast(),&mut size);
+            let(mut opacity,mut flags)=(0,0);
+            if enabled==0{255}else if GetLayeredWindowAttributes(self.hooks.shell,null_mut(),&mut opacity,&mut flags)!=0&&flags&LWA_ALPHA!=0{opacity.max(228)}else{244}
+        }};
         let tip=(self.anchor.x-x).clamp(px(18,dpi),width-px(18,dpi));
         let shape=(width,height,tip,bottom,alpha,dpi);
         if self.outline!=Some(shape){
@@ -364,7 +370,7 @@ impl App{
         }
         record(&mut self.history,&self.frame,&self.prefs);
         if let Some(body)=self.alarms.read(&self.prefs,&self.frame){
-            notification(self.bar,&self.prefs,NIM_MODIFY,Some(("Tars",&body)));
+            if toast(Some(&body)).is_err(){notification(self.bar,&self.prefs,NIM_MODIFY,Some(("Tars",&body)));}
         }
         self.paint_bar();
         if self.menu<COUNT{
@@ -385,7 +391,7 @@ impl App{
     }
     fn reload(&mut self,options:bool){
         if options{
-            let previous=self.prefs;self.prefs=Prefs::load();self.alarms=Alarms::default();
+            let previous=self.prefs;self.prefs=Prefs::load();if self.prefs.rules!=previous.rules{self.alarms=Alarms::default();}
             self.button_pos=(0,0,0);self.action_tip.hide();self.tooltip.hide();
             if !self.gear.is_null(){unsafe{SetWindowTextW(self.gear,wide(self.prefs.t("Réglages","Settings")).as_ptr());}}
             self.generation+=1;

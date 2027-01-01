@@ -177,6 +177,9 @@ impl Surface{
     }
     // A single filled path and stroke for the whole trace. The control points keep
     // extrema exact and the geometry inside the measured interval.
+    pub fn segment(&self,a:(f32,f32),b:(f32,f32),ink:u32,width:f32){
+        unsafe{self.target.DrawLine(point(a.0,a.1),point(b.0,b.1),self.ink(ink,1.),width,None);}
+    }
     pub fn trace(&self,pts:&[(f32,f32)],baseline:f32,c:u32,alpha:f32,weight:f32,zones:Option<(f32,f32,u32,u32)>){
         let Some(&(x0,y0))=pts.first()else{return};
         if pts.len()==1{self.dot(x0,y0,weight,c);return;}
