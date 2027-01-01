@@ -1,10 +1,10 @@
-Tars 3.5.0.0   -   01/01/2027
+Tars 3.6.0.0   -   01/01/2027
 
 INSTALLER
 Depuis GitHub, télécharge directement le fichier .exe de la dernière version.
 Depuis une compilation locale, suis les étapes ci-dessous.
 1. Ouvre le dossier Build à la racine du projet.
-2. Double-clique sur Tars 3.5.0.0.exe.
+2. Double-clique sur Tars 3.6.0.0.exe.
 3. Les mesures apparaissent dans la barre des tâches.
 
 Ce fichier suffit. Aucun outil de développement à installer.
@@ -14,7 +14,7 @@ UTILISER
 - Clique sur une mesure pour voir son détail. Échap ferme le panneau.
 - Glisse un indicateur sur un autre pour changer l’ordre.
 - Dans un panneau, saisis une tuile par n’importe quel endroit. Échap annule le déplacement.
-- Dans Réseau et Disques, sélectionne Miroir, Superposé ou Séparé.
+- Les courbes de Réseau et Disques se superposent par défaut. Tu peux aussi choisir Miroir ou Séparé.
 - Maj + glisser déplace le groupe dans la partie libre de la barre.
 - Un clic droit donne accès à toutes les mesures et aux réglages.
 - Dans un panneau, utilise l’engrenage ou Ctrl + virgule.
@@ -23,7 +23,8 @@ UTILISER
 - Si la place manque, ouvre Tars dans les icônes près de l’horloge.
 
 - Le crayon permet de retirer une tuile avec la croix. La flèche courbe rétablit les tuiles.
-- Dans Alertes, choisis la mesure, le seuil et la durée. Clique sur Ajouter pour chaque règle, puis sur OK.
+- Dans Alertes, choisis un modèle ou clique sur Ajouter une alerte. Règle la mesure, le seuil et la durée. Clique sur Ajouter, puis sur OK. Tu retrouveras chaque règle dans Mes alertes.
+- Ouvre Météo ou Astronomie pour utiliser la localisation Windows. Si elle est désactivée, le panneau propose un lien vers les paramètres Windows. Tu peux aussi fixer tes coordonnées.
 - Dans Météo et ciel, indique jusqu’à cinq villes séparées par un point-virgule. Utilise la flèche du panneau pour passer à la suivante.
 
 Les réglages suivent le thème de la barre des tâches par défaut. La langue initiale est le français.
@@ -34,7 +35,7 @@ PROJET
 Build contient l’installateur. Sources contient le code modifiable.
 
 ENGLISH
-Open Build and double-click Tars 3.5.0.0.exe. No developer tools are needed.
+Open Build and double-click Tars 3.6.0.0.exe. No developer tools are needed.
 Right-click an indicator and select Réglages, then Langue > English and Save.
 Click a metric to open its panel. Drag a block over another to change the order.
 Shift + drag moves the group in the free space on the taskbar. Escape cancels.

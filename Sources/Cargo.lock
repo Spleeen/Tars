@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "tars"
-version = "3.5.0"
+version = "3.6.0"
 dependencies = [
  "windows",
  "windows-numerics",

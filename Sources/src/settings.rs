@@ -16,6 +16,19 @@ pub const MEMORY_PAGE:usize=10;
 pub const ABOUT:usize=11;
 const RULE_SAVE:i32=108;
 const RULE_REMOVE:i32=109;
+const RULE_NEW:i32=110;
+const RULE_BACK:i32=111;
+const RULE_PREV:i32=112;
+const RULE_NEXT:i32=113;
+const RULE_FIRST:i32=120;
+const RULE_PRESET:i32=140;
+const LOCATION_LINK:i32=150;
+const SUGGESTIONS:[Rule;4]=[
+    Rule{metric:1,level:90,seconds:30},
+    Rule{metric:2,level:85,seconds:60},
+    Rule{metric:4,level:90,seconds:120},
+    Rule{metric:3,level:95,seconds:45},
+];
 const REFRESH:u32=WM_APP+28;
 const HIT:u32=WM_APP+29;
 const FORM:u32=WM_APP+30;
@@ -26,7 +39,7 @@ const WM_LEAVE:u32=0x2a3;
 #[derive(Clone,Copy)]
 struct Bounds{x:i32,y:i32,w:i32,h:i32}
 struct Combo{key:Key,values:Vec<i32>,names:Vec<String>}
-enum Kind{Cities,Coordinate(Key,i32),Label,Hint,Nav,Title,Heading,Button,Check(Key),Login,Choice(Combo),List,Logo}
+enum Kind{AlertRow(Rule,bool),Cities,Coordinate(Key,i32),Label,Hint,Nav,Title,Heading,Button,Check(Key),Login,Choice(Combo),List,Logo}
 struct Control{win:HWND,id:i32,kind:Kind,pos:Bounds}
 struct Fonts{normal:HFONT,small:HFONT,title:HFONT,bold:HFONT}
 impl Fonts{
@@ -48,7 +61,7 @@ struct Dialog{
     hwnd:HWND,owner:HWND,page:usize,dpi:u32,paint:Paint,
     saved:Prefs,draft:Prefs,login:bool,saved_login:bool,
     controls:Vec<Control>,drives:Vec<(usize,String)>,selected:usize,hot:Option<usize>,icon:HICON,
-    id:i32,y:i32,testing:bool,width:i32,height:i32,
+    position:Option<[i32;2]>,editing:bool,first_rule:usize,id:i32,y:i32,testing:bool,width:i32,height:i32,
 }
 thread_local!{static DIALOG:RefCell<Option<Dialog>>=const{RefCell::new(None)};}
 fn change<T:Default>(f:impl FnOnce(&mut Dialog)->T)->T{
@@ -65,6 +78,9 @@ pub fn synchronize_bar(p:Prefs){
         d.saved.order=p.order;d.saved[Offset]=p[Offset];
         if d.page==1{d.render();}
     });
+}
+pub fn auto_position(position:Option<[i32;2]>){
+    change(|d|{d.position=position;if d.page==8&&!d.draft.on(Manual){d.weather_fields();}});
 }
 pub fn window()->HWND{change(|d|d.hwnd)}
 fn entry(p:&Prefs,i:usize)->(&'static str,&'static str){
@@ -146,6 +162,11 @@ impl Dialog{
         wnd(edit,EM_SETMARGINS,3,px(8,self.dpi)as isize*65537);
         self.y+=37;
     }
+    fn alert_row(&mut self,rule:Rule,id:i32,suggestion:bool){
+        let caption=rule.name(&self.draft);
+        self.add("Button",&caption,Kind::AlertRow(rule,suggestion),id,212,self.y,self.inner(),39,WS_TABSTOP|BS_OWNERDRAW as u32);
+        self.y+=43;
+    }
     fn coordinates(&mut self){
         for (key,label,n) in [(Latitude,"Latitude",900),(Longitude,"Longitude",1800)]{
             let value=format!("{:.1}",self.draft[key]as f64/10.);
@@ -162,6 +183,18 @@ impl Dialog{
                 _=>continue
             };
             unsafe{EnableWindow(c.win,on as i32);}
+            if let Kind::Coordinate(k,_)=c.kind{
+                let guessed=self.position.map(|pt|pt[usize::from(k==Longitude)]);
+                let coord=if self.draft.on(Manual){
+                    Some(if self.draft[Latitude]==0&&self.draft[Longitude]==0{guessed.unwrap_or(0)}else{self.draft[k]})
+                }else{guessed};
+                let value=coord.map(|v|format!("{:.1}",v as f64/10.)).unwrap_or_else(||self.draft.t("Automatique","Automatic").into());
+                let localized=if self.draft.on(Language){value}else{value.replace('.',",")};
+                unsafe{SetWindowTextW(c.win,wide(&localized).as_ptr());}
+            }
+            if c.id==LOCATION_LINK{
+                unsafe{ShowWindow(c.win,if crate::online::automatic(&self.draft)&&crate::online::location_disabled(){SW_SHOWNA}else{SW_HIDE});}
+            }
         }
     }
     fn modules(&self)->Vec<usize>{self.draft.order.into_iter().filter(|&m|m!=CLOCK&&(self.page!=HELP||m!=ALL)).collect()}
@@ -401,9 +434,24 @@ impl Dialog{
                     s.label(name,40.,0.,w-43.,h,c.ink,13.5,Left,active);
                 }
             }
+            Kind::AlertRow(rule,suggestion)=>{
+                let p=&self.draft;
+                let label=match rule.metric{1=>"CPU",2=>p.name(RAM),3=>"GPU",4=>p.t("Espace disque utilisé","Disk space used"),_=>p.t("Connexion perdue","Connection lost")};
+                let mut pt=pointer();unsafe{ScreenToClient(ctrl.win,&mut pt);}
+                let hot=pt.x>=0&&pt.y>=0&&pt.x<s.width&&pt.y<s.height;
+                s.begin(c.card);
+                s.fill(0.,0.,w,h,if hot{mix(c.bg,c.blue,12)}else{c.bg},6.);
+                if *suggestion{s.icon("\u{e710}",6.,0.,25.,h,c.blue,12.);}else{s.dot(18.,h/2.,3.5,c.blue);}
+                s.label(label,34.,0.,w-214.,h,c.ink,13.,Left,true);
+                let limit=if rule.metric==5{String::new()}else{format!("≥ {} %",rule.level)};
+                let time=if rule.seconds%60==0{format!("{} min",rule.seconds/60)}else{format!("{} s",rule.seconds)};
+                s.label(&limit,w-178.,0.,66.,h,c.ink,13.,Right,true);
+                s.label(&time,w-102.,0.,58.,h,c.muted,13.,Right,false);
+                s.icon(if *suggestion{"\u{e76c}"}else{"\u{e70f}"},w-36.,0.,29.,h,c.muted,12.);
+            }
             Kind::Button=>{
                 s.begin(c.card);
-                let primary=ctrl.id==CONFIRM;let link=ctrl.id==CONTACT;
+                let primary=ctrl.id==CONFIRM||ctrl.id==RULE_NEW;let link=matches!(ctrl.id,CONTACT|LOCATION_LINK);
                 let mut pt=pointer();unsafe{ScreenToClient(ctrl.win,&mut pt);}
                 let hot=pt.x>=0&&pt.y>=0&&pt.x<s.width&&pt.y<s.height;
                 let down=selected||wnd(ctrl.win,BM_GETSTATE,0,0)as u32&BST_PUSHED!=0;
@@ -476,7 +524,7 @@ impl Dialog{
 fn refresh(page:usize,focus:i32){
     let h=change(|d|{
         d.collect();
-        if d.page!=page{d.selected=0;}
+        if d.page!=page{d.selected=0;d.editing=false;d.draft[RuleSlot]=0;d.first_rule=0;}
         d.page=page.min(ABOUT);
         d.render();d.hwnd
     });
@@ -526,11 +574,37 @@ fn command(h:HWND,w:usize){
     let (id,how)=(code(w),(w>>16)as u32);
     if id==IDCANCEL{unsafe{DestroyWindow(h);}return;}
     if id==IDOK||id==CONFIRM{
+        if change(|d|d.editing){
+            command(h,RULE_SAVE as usize);
+            if change(|d|d.editing){return;}
+        }
         if apply(h)&&id==CONFIRM{unsafe{DestroyWindow(h);}}
+        return;
+    }
+    if id==LOCATION_LINK{open(h,"ms-settings:privacy-location");return;}
+    if matches!(id,RULE_NEW|RULE_BACK|RULE_PREV|RULE_NEXT|120..=131|140..=143){
+        change(|d|{
+            if d.page!=6{return;}
+            d.collect();
+            if id==RULE_BACK{d.editing=false;d.draft[RuleSlot]=0;}
+            else if id==RULE_PREV{d.first_rule=d.first_rule.saturating_sub(6);}
+            else if id==RULE_NEXT{d.first_rule=6;}
+            else{
+                let (rule,slot)=if id>=RULE_PRESET{(SUGGESTIONS[(id-RULE_PRESET)as usize],0)}
+                    else if id>=RULE_FIRST{(d.draft.rules[(id-RULE_FIRST)as usize],id-RULE_FIRST+1)}
+                    else{(SUGGESTIONS[0],0)};
+                if !rule.valid(){return;}
+                d.draft[RuleSlot]=slot;d.draft[RuleMetric]=rule.metric as i32;
+                d.draft[Threshold]=rule.level as i32;d.draft[Duration]=rule.seconds as i32;d.editing=true;
+            }
+            d.render();
+        });
+        unsafe{let b=ctrl(h,if change(|d|d.editing){RULE_SAVE}else{RULE_NEW});if !b.is_null(){SetFocus(b);}}
         return;
     }
     if matches!(id,RULE_SAVE|RULE_REMOVE){
         let ok=change(|d|{
+            if !d.editing||d.page!=6{return false;}
             d.collect();let p=&mut d.draft;
             let chosen=(p[RuleSlot]as usize).checked_sub(1);
             if id==RULE_REMOVE{
@@ -539,15 +613,22 @@ fn command(h:HWND,w:usize){
                 let Some(i)=chosen.or_else(||p.rules.iter().position(|v|!v.valid()))else{return false;};
                 let rule=Rule{metric:p[RuleMetric]as u8,level:if p[RuleMetric]==5{100}else{p[Threshold]as u8},seconds:p[Duration]as u16};
                 if p.rules.iter().enumerate().any(|(j,&r)|j!=i&&r==rule){return false;}
-                p.rules[i]=rule;
+                p.rules[i]=rule;d.first_rule=p.rules[..i].iter().filter(|r|r.valid()).count()/6*6;
             }
-            p[RuleSlot]=0;p.sync_alert_flags();d.render();true
+            p[RuleSlot]=0;p.sync_alert_flags();d.editing=false;d.render();true
         });
         if !ok{error(&change(|d|d.draft),"Alerte déjà ajoutée ou limite atteinte.","Duplicate alert or limit reached.");}
-        else{unsafe{SetFocus(ctrl(h,RULE_SAVE));}}
+        else{unsafe{SetFocus(ctrl(h,RULE_NEW));}}
         return;
     }
-    if how==BN_CLICKED as u32&&id>500{change(|d|if d.page==8{d.collect();d.weather_fields();});unsafe{InvalidateRect(h,null(),0);}}
+    if how==BN_CLICKED as u32&&id>500{change(|d|if d.page==8{
+        let was=d.draft.on(Manual);
+        if !was{d.weather_fields();}
+        let previous=[d.draft[Latitude],d.draft[Longitude]];
+        d.collect();
+        if !was&&d.draft.on(Manual){d.draft[Latitude]=previous[0];d.draft[Longitude]=previous[1];}
+        d.weather_fields();
+    });unsafe{InvalidateRect(h,null(),0);}}
     if id==NAV&&how==LBN_SELCHANGE as u32{
         let page=wnd(ctrl(h,NAV),LB_GETCURSEL,0,0);
         if (0..=ABOUT as isize).contains(&page){post(h,FORM,page as usize,NAV as isize);}
@@ -567,11 +648,7 @@ fn command(h:HWND,w:usize){
     }else if how==CBN_SELCHANGE{
         let (page,changed)=change(|d|{
             let old=d.draft;d.collect();
-            if d.page==6&&(old[RuleSlot]!=d.draft[RuleSlot]||old[RuleMetric]!=d.draft[RuleMetric]){
-                if old[RuleSlot]!=d.draft[RuleSlot]&&d.draft[RuleSlot]>0{
-                    let rule=d.draft.rules[d.draft[RuleSlot]as usize-1];
-                    d.draft[RuleMetric]=rule.metric as i32;d.draft[Threshold]=rule.level as i32;d.draft[Duration]=rule.seconds as i32;
-                }
+            if d.page==6&&old[RuleMetric]!=d.draft[RuleMetric]{
                 post(h,FORM,6,-1);return (6,false)
             }
             (d.page,old[Appearance]!=d.draft[Appearance]||old[Language]!=d.draft[Language]||old[Accent]!=d.draft[Accent])
@@ -679,11 +756,11 @@ pub fn dispatch_settings(msg:&MSG)->bool{
                 let focus=GetFocus();
                 let combo=change(|d|d.controls.iter().any(|c|c.win==focus&&matches!(c.kind,Kind::Choice(_))));
                 if combo&&wnd(focus,CB_GETDROPPEDSTATE,0,0)!=0{return false;}
-                if msg.wParam==VK_ESCAPE as usize{post(h,WM_CLOSE,0,0);return true;}
+                if msg.wParam==VK_ESCAPE as usize{if change(|d|d.editing){post(h,WM_COMMAND,RULE_BACK as usize,0);}else{post(h,WM_CLOSE,0,0);}return true;}
                 let id=GetDlgCtrlID(focus);
                 if id==NAV{post(h,HIT,0,0);return true;}
-                if matches!(id,RULE_SAVE|RULE_REMOVE|UP|DOWN|CONTACT|RESTORE|IDCANCEL|IDOK|CONFIRM){post(h,WM_COMMAND,id as usize,0);return true;}
-                post(h,WM_COMMAND,CONFIRM as usize,0);return true;
+                if matches!(id,RULE_SAVE..=RULE_NEXT|120..=131|140..=143|LOCATION_LINK|UP|DOWN|CONTACT|RESTORE|IDCANCEL|IDOK|CONFIRM){post(h,WM_COMMAND,id as usize,0);return true;}
+                post(h,WM_COMMAND,if change(|d|d.editing){RULE_SAVE}else{CONFIRM}as usize,0);return true;
             }
         }
         IsDialogMessageW(h,msg)!=0
@@ -719,7 +796,7 @@ pub fn show(owner:HWND,p:Prefs,drives:Vec<(usize,String)>,page:usize,simulation:
     let login=if test{true}else{install::startup()};
     let c=Paint::new(&p,scale);
     let dialog=Dialog{hwnd:h,owner,page:page.min(ABOUT),dpi:scale,paint:c,saved:p,draft:p,login,saved_login:login,
-        controls:Vec::new(),drives,selected:0,hot:None,icon:null_mut(),id:500,y:76,testing:test,width:w,height:MIN_H};
+        controls:Vec::new(),drives,selected:0,hot:None,icon:null_mut(),position:None,editing:false,first_rule:0,id:500,y:76,testing:test,width:w,height:MIN_H};
     DIALOG.with(|v|v.replace(Some(dialog)));
     set_icons(h,scale,false);change(|d|d.render());
     if !test{

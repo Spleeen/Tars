@@ -73,10 +73,28 @@ impl Dialog{
                     "Network drives are queried only when the Disks panel opens."),2);
             }
             6=>{
-                let mut rows=vec![t("Nouvelle alerte","New alert").to_string()];let mut slots=vec![0];
-                for(i,rule)in p.rules.iter().enumerate(){if rule.valid(){rows.push(rule.name(&p));slots.push((i+1)as i32);}}
-                self.choice(t("Mes alertes","My alerts"),RuleSlot,rows,slots);
-                self.y+=8;
+                let rows=p.rules.iter().enumerate().filter(|(_,r)|r.valid()).collect::<Vec<_>>();
+                let n=rows.len();
+                if !self.editing{
+                    if n<MAX_RULES{self.button(t("+   Ajouter une alerte","+   Add an alert"),RULE_NEW,212,self.y,186);self.y+=49;}
+                    if self.first_rule>=n{self.first_rule=0;}
+                    let first=self.first_rule;
+                    self.heading(&format!("{}   {n} / {MAX_RULES}",t("Mes alertes","My alerts")));
+                    if n==0{self.hint(t("Ajoute une alerte ou choisis un modèle.","Add an alert or choose a preset."),1);}
+                    for &(i,rule) in rows.iter().skip(first).take(6){self.alert_row(*rule,RULE_FIRST+i as i32,false);}
+                    if n>6{
+                        if first>0{self.button(t("Précédent","Previous"),RULE_PREV,212,self.y,112);}
+                        if first+6<n{self.button(t("Suivant","Next"),RULE_NEXT,212,self.y,112);}
+                    }else if n<6{
+                        let presets=SUGGESTIONS.iter().enumerate().filter(|(_,rule)|!rows.iter().any(|(_,v)|v.metric==rule.metric));
+                        if presets.clone().next().is_some(){
+                            self.y+=9;self.heading(t("Modèles","Presets"));
+                            for(i,&rule)in presets.take(6-n){self.alert_row(rule,RULE_PRESET+i as i32,true);}
+                        }
+                    }
+                    return;
+                }
+                self.heading(if p[RuleSlot]==0{t("Nouvelle alerte","New alert")}else{t("Modifier l’alerte","Edit alert")});
                 self.combo(t("Mesure","Metric"),RuleMetric,&["CPU",p.name(RAM),"GPU",t("Espace disque utilisé","Disk space used"),t("Perte de connexion","Connection lost")],&[1,2,3,4,5]);
                 if p[RuleMetric]!=5{
                     let values:Vec<_>=(1..=100).collect();
@@ -86,12 +104,11 @@ impl Dialog{
                 self.choice(t("Durée minimale","Minimum duration"),Duration,times.iter().map(|&n|if n%60==0{format!("{} min",n/60)}else{format!("{n} s")}).collect(),times);
                 self.y+=6;
                 self.button(if p[RuleSlot]==0{t("Ajouter","Add")}else{t("Modifier","Update")},RULE_SAVE,212,self.y,120);
-                if p[RuleSlot]!=0{self.button(t("Supprimer","Delete"),RULE_REMOVE,344,self.y,120);}
-                self.y+=46;
-                let active=p.rules.iter().filter(|r|r.valid()).count();
-                self.heading(&format!("{}   {active} / {MAX_RULES}",t("Alertes configurées","Configured alerts")));
-                let lines=p.rules.iter().filter(|r|r.valid()).take(3).map(|r|r.name(&p)).collect::<Vec<_>>();
-                self.hint(&if lines.is_empty(){t("Ajoute une règle, puis valide avec OK.","Add a rule, then click OK.").into()}else{lines.join("\r\n")},3);
+                self.button(t("Retour","Back"),RULE_BACK,344,self.y,100);
+                if p[RuleSlot]!=0{self.button(t("Supprimer","Delete"),RULE_REMOVE,456,self.y,115);}
+                self.y+=52;
+                self.heading(t("Mes alertes","My alerts"));
+                for &(i,rule)in rows.iter().take(3){self.alert_row(*rule,RULE_FIRST+i as i32,false);}
             }
             7=>{
                 self.check(t("Température CPU","CPU temperature"),CpuTemp);
@@ -110,6 +127,7 @@ impl Dialog{
                 self.check(t("Vent et rafales dans la barre","Wind and gusts on the taskbar"),ShowWind);
                 self.check(t("Indice UV dans la barre","UV index on the taskbar"),ShowUv);
                 self.hint(t("Prévisions Open-Meteo.","Forecast by Open-Meteo."),1);
+                self.button(t("Activer la localisation Windows  →","Enable Windows location  →"),LOCATION_LINK,212,self.y,304);
                 self.weather_fields();
             }
             MEMORY_PAGE=>{

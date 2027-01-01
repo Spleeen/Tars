@@ -126,7 +126,13 @@ impl Layout{
         POINT{x:self.x+center,y:self.slot.top}
     }
 }
-pub fn layout(p:&Prefs,slot:Slot)->Layout{
+pub fn weather_width(p:&Prefs,ready:bool)->i32{
+    if !ready||!p.on(Location){return 46;}
+    let rain=p.on(RainNotice);let details=p.on(ShowWind)||p.on(ShowUv);
+    match (rain,details){(true,true)=>104,(true,false)=>82,(false,true)=>90,(false,false)=>44}
+}
+pub fn layout(p:&Prefs,slot:Slot)->Layout{layout_weather(p,slot,true)}
+pub fn layout_weather(p:&Prefs,slot:Slot,ready:bool)->Layout{
     for mode in [p[Mode],1,2,3]{
         let mut cells=Vec::new();let mut x=0;
         if mode==3{
@@ -136,9 +142,9 @@ pub fn layout(p:&Prefs,slot:Slot)->Layout{
         }else{
             for id in p.order{if !p.has(id){continue;}
                 let w=match (mode,id){
-                    (_,WEATHER) if p.on(Location)=>44+if p.on(RainNotice){72}else{0}+if p.on(ShowWind)||p.on(ShowUv){78}else{0},(2,CLOCK)=>80,(2,_)=>58,(_,NET)=>82,(_,CLOCK)=>if p.on(ClockSeconds){102}else{82},
+                    (_,WEATHER)=>weather_width(p,ready),(2,CLOCK)=>80,(2,_)=>58,(_,NET)=>82,(_,CLOCK)=>if p.on(ClockSeconds){102}else{82},
                     (1,_)=>50,(_,CPU)=>103,(_,GPU)=>if p.on(BarTemp){132}else{92},
-                    (_,RAM)=>62,(_,DISK)=>84,(_,SENSOR)=>90,(_,WEATHER|ASTRO)=>62,_=>64
+                    (_,RAM)=>62,(_,DISK)=>84,(_,SENSOR)=>90,(_,ASTRO)=>62,_=>64
                 };
                 cells.push(Cell{id,x,w});x+=w;
             }
@@ -173,6 +179,11 @@ pub fn drop_item(p:&mut Prefs,l:&Layout,d:&Drag){
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn compact_forecast(){
+        let mut p=Prefs::default();assert_eq!(weather_width(&p,false),46);assert_eq!(weather_width(&p,true),104);
+        p[ShowWind]=0;p[ShowUv]=0;assert_eq!(weather_width(&p,true),82);p[RainNotice]=0;assert_eq!(weather_width(&p,true),44);
+        assert_eq!((p[GraphStyle],p[DiskStyle]),(1,1));
+    }
     #[test]fn safe_geometry(){
         let b=RECT{left:50,top:1040,right:1707,bottom:1080};
         let slot=largest(b,&mut [(50,300),(300,850)],96);assert_eq!((slot.left,slot.width()),(858,841));

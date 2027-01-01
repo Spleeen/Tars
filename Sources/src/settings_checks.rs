@@ -82,12 +82,17 @@ pub fn verify()->bool{
                 refresh(0,NAV);
             }
             refresh(6,NAV);
+            if ctrl(h,RULE_NEW).is_null()||!ctrl(h,RULE_SAVE).is_null(){return false;}
+            command(h,RULE_PRESET as usize);
+            if !change(|d|d.editing&&d.draft[Duration]==30){return false;}
             command(h,RULE_SAVE as usize);
+            if ctrl(h,RULE_FIRST).is_null(){return false;}
             if !change(|d|d.draft.rules[0].valid()&&d.draft.on(AlertCpu)){return false;}
+            command(h,RULE_NEW as usize);
             change(|d|{d.draft[Threshold]=77;d.render();});
             command(h,RULE_SAVE as usize);
             if !change(|d|d.draft.rules[1].level==77&&d.draft.rules[0].level==90){return false;}
-            change(|d|{d.draft[RuleSlot]=1;d.render();});
+            command(h,RULE_FIRST as usize);
             command(h,RULE_REMOVE as usize);
             if !change(|d|!d.draft.rules[0].valid()&&d.draft.rules[1].level==77&&d.draft.on(AlertCpu)){return false;}
             refresh(8,NAV);

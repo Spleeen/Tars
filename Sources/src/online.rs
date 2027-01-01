@@ -37,11 +37,29 @@ struct Place { city:String, lat:String, lon:String, expires:u64 }
 
 #[derive(Default,Clone)]
 pub struct Online {
-    place:Option<Place>,
+    place:Option<Place>,pub no_position:bool,pub blocked:bool,
     pub address:String,pub weather:Option<Weather>,pub busy:bool,
     pub next_ip:u64,pub next_weather:u64,pub net:u32,pub failed_ip:bool,pub failed_weather:bool,
 }
+pub fn location_disabled()->bool{
+    use windows_sys::Win32::System::Registry::*;
+    let mut start=0u32;let mut size=4;
+    let service=unsafe{RegGetValueW(HKEY_LOCAL_MACHINE,wide(r"SYSTEM\CurrentControlSet\Services\lfsvc").as_ptr(),wide("Start").as_ptr(),RRF_RT_REG_DWORD,null_mut(),(&mut start as *mut u32).cast(),&mut size)};
+    if service==0&&start==4{return true;}
+    for hive in [HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE]{
+        let mut value=[0u16;16];let mut len=32;
+        let err=unsafe{RegGetValueW(hive,wide(r"SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location").as_ptr(),wide("Value").as_ptr(),RRF_RT_REG_SZ,null_mut(),value.as_mut_ptr().cast(),&mut len)};
+        if err==0&&String::from_utf16_lossy(&value).trim_end_matches('\0').eq_ignore_ascii_case("deny"){return true;}
+    }
+    false
+}
+pub fn automatic(p:&Prefs)->bool{p.on(Location)&&!p.on(Manual)&&p.city().is_none()}
 impl Online{
+    pub fn position(&self,p:&Prefs)->Option<[i32;2]>{
+        let v=self.place.as_ref()?;
+        if !automatic(p)||!v.city.is_empty(){return None;}
+        Some([(number(&v.lat)?*10.).round()as i32,(number(&v.lon)?*10.).round()as i32])
+    }
     pub fn clear_ip(&mut self){self.address.clear();self.net=0;self.next_ip=0;self.failed_ip=false;}
     pub fn expire(&mut self,ms:u64){
         if self.place.as_ref().is_some_and(|place|ms>=place.expires){
@@ -49,7 +67,7 @@ impl Online{
         }
     }
     pub fn network_changed(&mut self){
-        self.clear_ip();self.place=None;self.weather=None;self.next_weather=0;self.failed_weather=false;
+        self.clear_ip();self.no_position=false;self.blocked=false;self.place=None;self.weather=None;self.next_weather=0;self.failed_weather=false;
     }
     // Refresh only an existing forecast. Never locate a device in the background.
     pub fn renew(&self,p:&Prefs,ms:u64)->bool{
@@ -67,7 +85,7 @@ pub fn public_ip()->Option<String>{
 }
 pub type Consent=Box<dyn FnOnce()->bool+Send>;
 pub fn consent(data:&Online,p:&Prefs,ms:u64)->Option<Consent>{
-    if p.city().is_some()||p.on(Manual)||data.place.as_ref().is_some_and(|v|ms<v.expires){return None}
+    if !automatic(p)||data.place.as_ref().is_some_and(|v|ms<v.expires)||location_disabled(){return None}
     use windows::Devices::Geolocation::*;
     let request=Geolocator::RequestAccessAsync().ok()?;
     Some(Box::new(move||request.join().is_ok_and(|s|s==GeolocationAccessStatus::Allowed)))
@@ -78,9 +96,10 @@ pub fn refresh(mut data:Online,ip:bool,wx:bool,ms:u64,index:u32,p:Prefs,permissi
         data.failed_ip=data.address.is_empty();data.next_ip=ms+if data.failed_ip{120000}else{900000};
     }
     if wx{
-        if data.place.as_ref().is_none_or(|place|ms>=place.expires){data.place=if let Some(city)=p.city(){lookup(ms,city,p.on(Language))}
+        if data.place.as_ref().is_none_or(|place|ms>=place.expires){data.blocked=false;data.place=if let Some(city)=p.city(){lookup(ms,city,p.on(Language))}
             else if p.on(Manual){place(ms,String::new(),p[Latitude]as f64/10.,p[Longitude]as f64/10.)}
-            else if permission.is_some_and(|allow|allow()){windows_place(ms)}else{None};}
+            else if permission.is_some_and(|allow|allow()){windows_place(ms)}else{data.blocked=true;None};}
+        data.no_position=automatic(&p)&&data.place.is_none();
         let now=data.place.as_ref().and_then(forecast);
         data.failed_weather=now.is_none();
         data.weather=now;
@@ -233,6 +252,13 @@ mod tests{
         assert!(place(0,String::new(),91.,0.).is_none());
         let mut p=Prefs::default();p[Manual]=1;assert!(consent(&Online::default(),&p,0).is_none());
         p[Manual]=0;p.set_cities("Paris");p[CityIndex]=1;assert!(consent(&Online::default(),&p,0).is_none());
+    }
+    #[test]fn no_location_hint_for_favorites_or_manual(){
+        let mut p=Prefs::default();
+        let data=refresh(Online::default(),false,true,0,0,p,None);
+        assert!(data.no_position);assert!(data.weather.is_none());
+        p[Manual]=1;assert!(!automatic(&p));p[Manual]=0;p.set_cities("Paris");p[CityIndex]=1;assert!(!automatic(&p));
+        p[CityIndex]=0;p[Location]=0;assert!(!automatic(&p));
     }
     #[test]fn forecast_smoke(){
         if std::env::var_os("TARS_TEST_FORECAST").is_none(){return;}

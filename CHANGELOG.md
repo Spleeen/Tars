@@ -1,5 +1,11 @@
 # Release notes
 
+## 3.6.0.0 - 01/01/2027
+
+- Choose a preset for CPU, memory, disk space or GPU, or create your own alert. See all saved rules together and edit one without changing the others.
+- Keep the weather compact on the taskbar. Open Weather or Astronomy to use Windows location. If location is off, a link takes you to the relevant Windows setting.
+- Compare network and disk rates on overlaid charts by default. Existing chart choices are preserved.
+
 ## 3.5.0.0 - 01/01/2027
 
 - Set up to 12 alerts with independent thresholds and durations. Update a rule without changing the others.

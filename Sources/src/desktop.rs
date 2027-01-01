@@ -1,5 +1,5 @@
 // Tars - Boucle graphique, ordre des fenêtres et reprise de la barre - 01/01/2027 - Nicolas Richard
-use crate::{model::*,draw::*,strip::{self,layout,Layout,Drag,Slot},graphs::{self,Gesture},online::*,telemetry::tick,panel::*,native::*,settings,install,sampler::*,wide};
+use crate::{model::*,draw::*,strip::{self,Layout,Drag,Slot},graphs::{self,Gesture},online::*,telemetry::tick,panel::*,native::*,settings,install,sampler::*,wide};
 use std::{cell::RefCell,ptr::{null,null_mut}};
 use windows_sys::Win32::{Foundation::*,Graphics::Gdi::*,UI::{WindowsAndMessaging::*,Input::KeyboardAndMouse::*,Accessibility::{SetWinEventHook,UnhookWinEvent,HWINEVENTHOOK},Shell::{NIM_ADD,NIM_MODIFY,NIM_DELETE}},System::{Threading::*,RemoteDesktop::*}};
 const CLOCK_TICK:usize=1;
@@ -186,10 +186,12 @@ impl App{
     }
     fn set_slot(&mut self,slot:Slot){
         if self.drag.is_some(){self.arrange_due=true;return;}
-        let next=layout(&self.prefs,slot);
+        let next=strip::layout_weather(&self.prefs,slot,self.online.weather.is_some());
         let changed=self.layout!=next;
         self.layout=next;
-        if changed{self.gesture=Gesture::default();self.tooltip.hide();}
+        if changed{self.gesture=Gesture::default();self.tooltip.hide();
+            if self.menu<COUNT&&self.layout.cells.iter().any(|c|c.id==self.menu){self.anchor=self.layout.anchor(self.menu);}
+        }
         if changed||self.canvas.is_none()||unsafe{IsWindowVisible(self.bar)==0}{self.paint_bar();}
         self.keep_visible();
     }
@@ -292,6 +294,7 @@ impl App{
         self.cancel_lift();
         self.focus=Interaction{span:self.focus.span,pinned:self.focus.pinned,..Default::default()};
         self.online.expire(tick());
+        if matches!(id,WEATHER|ASTRO)&&self.online.no_position{self.online.next_weather=0;self.online.no_position=false;self.online.failed_weather=false;}
         self.menu=id;self.anchor=anchor;
         let title=self.frame.title(id,&self.prefs);
         unsafe{SetWindowTextW(self.popup,wide(title).as_ptr());}
@@ -347,6 +350,9 @@ impl App{
             self.generation+=1;self.online.network_changed();
         }
         self.online.expire(f.ms);self.frame=f;
+        if self.layout.cells.iter().any(|c|c.id==WEATHER&&c.w!=strip::weather_width(&self.prefs,self.online.weather.is_some())){
+            self.set_slot(self.layout.slot);
+        }
         let now=tick();
         if self.online.renew(&self.prefs,now)&&self.layout.cells.iter().any(|cell|cell.id==WEATHER){
             self.worker.network(self.bar,&mut self.online,self.generation,self.prefs,false,true,now,self.frame.index);
@@ -371,7 +377,7 @@ impl App{
         let Some((id,v))=take(&self.worker.internet)else{return;};
         self.online.busy=false;
         if self.locked{return;}if self.generation!=id{self.fetch(false);return;}
-        self.online=v;self.online.expire(tick());
+        self.online=v;self.online.expire(tick());self.set_slot(self.layout.slot);
         if matches!(self.menu,WEATHER|ASTRO){self.fetch(false);}
         if !self.prefs.on(Wan)||self.prefs.on(Privacy){self.online.clear_ip();}
         if self.menu<COUNT{self.paint_popup();}
@@ -499,6 +505,7 @@ unsafe extern "system" fn bar_proc(h:HWND,msg:u32,w:usize,l:isize)->isize{
                 let mut value=(a.menu as isize)&15;
                 if a.online.weather.is_some(){value|=16;}
                 if a.online.failed_weather{value|=32;}
+                if a.online.no_position{value|=1isize<<32;}
                 if a.online.busy{value|=64;}
                 if a.frame.cpu>=0.{value|=128;}
                 if a.frame.gpu>=0.{value|=256;}
@@ -518,7 +525,7 @@ unsafe extern "system" fn bar_proc(h:HWND,msg:u32,w:usize,l:isize)->isize{
             return 0;
         }
         OPEN=>{
-            let Some((prefs,drives))=access(|a|{
+            let Some((prefs,drives,pos))=access(|a|{
                 a.close();let mut drives=Vec::new();
                 for i in 0..26{if a.frame.disks[i]>0.||a.prefs[Excluded]&(1<<i)!=0{let mut name=a.frame.drive(i);
                     if a.frame.labels[i].is_empty(){
@@ -530,9 +537,9 @@ unsafe extern "system" fn bar_proc(h:HWND,msg:u32,w:usize,l:isize)->isize{
                         name=format!("{label} ({letter}:)");
                     }
                     drives.push((i,name));}}
-                Some((a.prefs,drives))
+                Some((a.prefs,drives,a.online.position(&a.prefs)))
             })else{return 0;};
-            settings::show(h,prefs,drives,w.min(settings::ABOUT),None);return 0;
+            settings::show(h,prefs,drives,w.min(settings::ABOUT),None);settings::auto_position(pos);return 0;
         }
         OPTIONS=>{access(|a|a.reload(true));return 0;}
         SAMPLES=>{access(|a|a.received());return 0;}

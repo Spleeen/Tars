@@ -185,6 +185,7 @@ impl App{
         if a==Action::None{self.paint_popup();return;}
         match a{
             Action::Go(id)=>self.pop(id,self.anchor,true),
+            Action::LocationSettings=>{self.close();open(self.bar,"ms-settings:privacy-location");}
             Action::EditTiles=>{self.focus.editing=!self.focus.editing;self.paint_popup();}
             Action::Remove(_)|Action::Restore=>{
                 let mut p=self.prefs;

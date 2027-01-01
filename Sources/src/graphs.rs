@@ -203,31 +203,38 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                     if let Some(v)=online.weather.as_ref().filter(|_|!online.failed_weather){
                         let at=v.at.get(11..).unwrap_or("");
                         let night=at<v.sunrise.as_str()||at>=v.sunset.as_str();
-                        sky_symbol(s,x+22.,mid-lh/2.,v.code,night,normal);
-                        text(&degrees(p,v.temp),0.,-1.,44.,lh,normal,digits,Center);
-                        let mut offset=44.;
-                        if p.on(RainNotice)&&w>=116.{
-                            let when=v.rain_time(p);
-                            let title=if when.is_some(){p.t("Pluie","Rain")}else{p.t("Pluie prévue","Rain")};
-                            let dry=if v.rain_hours>=24{p.t("Aucune","None")}else{"—"};
-                            text(title,offset,-lh+1.,72.,lh,normal,10.5,Center);
-                            text(when.as_deref().unwrap_or(dry),offset,-2.,72.,lh,normal,11.5,Center);
-                            offset+=72.;
-                        }
-                        if w-offset>52.{
+                        let rain=p.on(RainNotice);
+                        let detail=p.on(ShowWind)||p.on(ShowUv);
+                        let temp=degrees(p,v.temp);
+                        let wind=format!("{:.0}",if v.gust>=60.{v.gust}else{v.wind});
+                        let uv=if v.uv_now>=0.{format!("{:.0}",v.uv_now)}else{"—".to_string()};
+                        let gust=v.gust>=60.;
+                        let speed=if gust{p.t("Raf.","Gust")}else{p.t("Vent","Wind")};
+                        if rain{
+                            sky_symbol(s,x+11.,mid-lh*0.5,v.code,night,normal);
+                            text(&temp,20.,-lh,if detail{33.}else{w-20.},lh,normal,digits,Left);
+                            let time=v.rain_time(p);
+                            let note=if let Some(t)=time{format!("{} {t}",p.t("Pluie","Rain"))}
+                                else if v.rain_hours>=24{p.t("Pas de pluie","No rain").into()}else{"—".into()};
+                            let alert=if gust&&p.on(ShowWind){c.amber}else{normal};
                             let both=p.on(ShowWind)&&p.on(ShowUv);
-                            let warning=v.gust>=60.;
-                            if p.on(ShowWind){
-                                let speed=if warning{v.gust}else{v.wind};
-                                let label=if warning{p.t("Raf.","Gust")}else{p.t("Vent","Wind")};
-                                let line=if both{format!("{label} {speed:.0} km/h")}else{format!("{speed:.0} km/h")};
-                                if !both{text(label,offset,-lh,w-offset,lh,normal,11.,Center);}
-                                text(&line,offset,if both{-lh+1.}else{-1.},w-offset,lh,if warning{c.amber}else{normal},10.5,Center);
+                            if detail{
+                                let extra=if p.on(ShowWind){format!("{wind} km/h")}else{format!("UV {uv}")};
+                                text(&extra,47.,-lh,54.,lh,alert,10.5,Right);
                             }
-                            if p.on(ShowUv){
-                                let uv=if v.uv_now>=0.{format!("{:.0}",v.uv_now)}else{"—".into()};
-                                text(&format!("UV {uv}"),offset,if both{-1.}else{-lh/2.},w-offset,lh,normal,11.,Center);
+                            if both{
+                                let short=if let Some(t)=v.rain_time(p){if t.contains(' ' )&&t.split_whitespace().count()>2{t}else{note.clone()}}else{note.clone()};
+                                text(&short,2.,-1.,66.,lh,normal,10.,Center);
+                                text(&format!("UV {uv}"),68.,-1.,33.,lh,normal,10.5,Right);
+                            }else{
+                                text(&note,1.,-1.,w-2.,lh,normal,if note.chars().count()>13{10.}else{11.},Center);
                             }
+                        }else{
+                            let width=if detail{34.}else{w};
+                            sky_symbol(s,x+width/2.,mid-lh*0.5,v.code,night,normal);
+                            text(&temp,0.,-1.,width,lh,normal,digits,Center);
+                            if p.on(ShowWind){text(&format!("{speed} {wind}"),width,-lh,w-width,lh,if gust{c.amber}else{normal},10.5,Center);}
+                            if detail{text(&if p.on(ShowUv){format!("UV {uv}")}else{"km/h".into()},width,if p.on(ShowWind){-1.}else{-lh/2.},w-width,lh,normal,11.,Center);}
                         }
                         continue;
                     }

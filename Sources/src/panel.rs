@@ -5,13 +5,13 @@ pub const FOOT:i32=52;
 pub fn width(id:usize)->i32{if matches!(id,DISK|NET|WEATHER|CLOCK|ASTRO){340}else{316}}
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Default)]
 pub enum Action{
-    #[default]None, EditTiles,Remove(usize),Restore,NextCity,Settings,About,Tile(usize),Quit,Manager,Network,Power,Clock,Storage,Toggle,Local,Public,
+    #[default]None, LocationSettings,EditTiles,Remove(usize),Restore,NextCity,Settings,About,Tile(usize),Quit,Manager,Network,Power,Clock,Storage,Toggle,Local,Public,
     Configure(usize),Go(usize),Drive(usize),Span(usize),Month(i32),ResetMonth,Pin,ResetPosition,
 }
 impl Action{
     pub fn tip(self,p:&Prefs)->String{
         match self{
-            Self::EditTiles=>p.t("Modifier les tuiles","Edit tiles"),Self::Restore=>p.t("Rétablir les tuiles","Restore tiles"),
+            Self::LocationSettings=>p.t("Ouvrir la localisation Windows","Open Windows location settings"),Self::EditTiles=>p.t("Modifier les tuiles","Edit tiles"),Self::Restore=>p.t("Rétablir les tuiles","Restore tiles"),
             Self::Remove(_)=>p.t("Retirer la tuile","Remove tile"),Self::NextCity=>p.t("Ville suivante","Next location"),
             Self::None=>"",Self::Settings|Self::Configure(_)=>p.t("Réglages   Ctrl+,","Settings   Ctrl+,"),
             Self::Toggle=>p.t("Afficher ou masquer dans la barre","Show or hide on taskbar"),
@@ -156,7 +156,7 @@ impl Plan{
                         if !data.days.is_empty(){add(Days,36+34*data.days.len().saturating_sub(1).min(5)as i32);}
                     }
                     add(Light,188);
-                }else{add(Info(if !p.on(Location){p.t("Localisation désactivée","Location disabled")}else if online.failed_weather{p.t("Vérifiez la position ou choisissez une ville","Check location or select a city")}else{p.t("Recherche des prévisions…","Fetching forecast…")}),50);}
+                }else{add(Info(if !p.on(Location){p.t("Localisation désactivée","Location disabled")}else if online.blocked{p.t("Activer la localisation Windows  →","Enable Windows location  →")}else if online.no_position{p.t("Position indisponible. Choisir une ville  →","Location unavailable. Choose a city  →")}else if online.failed_weather{p.t("Prévisions indisponibles","Forecast unavailable")}else{p.t("Recherche des prévisions…","Fetching forecast…")}),50);}
             }
             ALL=>{
                 for m in p.order{if m!=ALL&&p[Combined]&(1<<m)!=0{add(Shortcut(m),44);}}
@@ -202,7 +202,7 @@ impl<'a> Panel<'a>{
                 Block::Adapter=>Action::Network,Block::Disk(i)=>Action::Drive(i),
                 Block::Energy=>Action::Power,Block::Time=>Action::Clock,Block::Memory=>Action::Manager,
                 Block::Applications=>Action::Manager,Block::Info(_) if self.id==DISK||self.id==NET=>Action::Configure(if self.id==DISK{5}else{4}),
-                Block::Info(_) if matches!(self.id,WEATHER|ASTRO)=>Action::Configure(8),Block::Shortcut(id)=>Action::Go(id),Block::Sky=>Action::Go(WEATHER),
+                Block::Info(_) if matches!(self.id,WEATHER|ASTRO)&&self.online.blocked=>Action::LocationSettings,Block::Info(_) if matches!(self.id,WEATHER|ASTRO)=>Action::Configure(8),Block::Shortcut(id)=>Action::Go(id),Block::Sky=>Action::Go(WEATHER),
                 Block::Light if self.id==WEATHER=>Action::Go(ASTRO),
                 _=>Action::None,
             };
@@ -227,7 +227,7 @@ impl<'a> Panel<'a>{
                     self.pair(32.,p.t("Ping passerelle","Gateway ping"),&f.ping.map(|v|if v==0{"< 1 ms".into()}else{format!("{v} ms")}).unwrap_or("—".into()),c.ink);
                 }
                 Block::Address=>self.address(),Block::Totals=>self.totals(),Block::Disk(i)=>self.disk(i),
-                Block::Info(msg)=>s.label(msg,16.,y,self.w-32.,h,c.muted,13.,Center,false),
+                Block::Info(msg)=>s.label(msg,16.,y,self.w-32.,h,if action==Action::LocationSettings{c.blue}else{c.muted},13.,Center,false),
                 Block::Sensor=>self.sensors(),Block::Energy=>self.energy(),Block::Watts=>self.watts(),Block::Time=>self.time(),Block::Calendar=>self.calendar(),
                 Block::Shortcut(m)=>self.shortcut(m),
                 _=>self.sky(b)

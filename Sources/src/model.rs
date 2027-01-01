@@ -2,7 +2,7 @@
 use std::{collections::VecDeque,path::PathBuf,ptr::null_mut,ops::{Index,IndexMut}};
 use windows_sys::Win32::{System::Registry::*,Foundation::*,System::SystemInformation::*};
 use super::wide;
-pub const VERSION:&str="3.5.0.0";
+pub const VERSION:&str="3.6.0.0";
 pub const CPU:usize=0;pub const RAM:usize=1;pub const GPU:usize=2;
 pub const NET:usize=3;pub const DISK:usize=4;pub const SENSOR:usize=5;
 pub const POWER:usize=6;pub const CLOCK:usize=7;pub const WEATHER:usize=8;

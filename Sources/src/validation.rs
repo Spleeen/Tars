@@ -6,7 +6,7 @@ pub fn status()->bool{unsafe{
     let mut pid=0;GetWindowThreadProcessId(h,&mut pid);
     let mut bits=0usize;
     if SendMessageTimeoutW(h,crate::desktop::HEALTH,0,0,SMTO_ABORTIFHUNG,500,&mut bits)==0{report("no response");return false;}
-    report(&format!("menu={} cpu={} gpu={} rows={} temperature_gpu={} watts_cpu={} watts_gpu={} forecast={} offline={} pending={}",bits&15,bits&128!=0,bits&256!=0,bits&512!=0,bits&1024!=0,bits&2048!=0,bits&4096!=0,bits&16!=0,bits&32!=0,bits&64!=0));
+    report(&format!("menu={} cpu={} gpu={} rows={} temperature_gpu={} watts_cpu={} watts_gpu={} forecast={} offline={} pending={} location_unavailable={}",bits&15,bits&128!=0,bits&256!=0,bits&512!=0,bits&1024!=0,bits&2048!=0,bits&4096!=0,bits&16!=0,bits&32!=0,bits&64!=0,bits&(1usize<<32)!=0));
     report(&format!("sample_second={}",(bits>>16)&0x7fff));
     let shell=crate::strip::tray();let rect=bounds(shell);
     report(&format!("autohide={} taskbar={} top={} bottom={}",
