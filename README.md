@@ -1,10 +1,8 @@
 # Tars
 
-**[Download Tars 3.6.1.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.6.1.0/Tars.3.6.1.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.6.1.0)
+**[Download Tars 3.7.0.0 for Windows](https://github.com/Spleeen/Tars/releases/download/v3.7.0.0/Tars.3.7.0.0.exe)** | [Release notes and checksum](https://github.com/Spleeen/Tars/releases/tag/v3.7.0.0)
 
 Your PC slows down during a download. Click **I/O** on the Windows taskbar to see whether the drive is busy, how much space is left and how fast data is moving.
-
-![The Disk panel above the Windows taskbar shows used space, a minute of disk activity and read and write speeds](.github/live-disk.png)
 
 ## Get started
 
@@ -18,16 +16,10 @@ Tars was tested on Windows 11 Pro Insider Preview (24H2, build 26200.5622). The 
 
 Choose **Combined** in **Settings** > **Indicators** to keep several readings behind one taskbar button. Click a row to open its panel.
 
-![The Combined panel puts CPU, memory, GPU, network and disk activity in one list](.github/live-combined.png)
-
 <details>
 <summary>Check processor load and available memory</summary>
 
 Compare time spent in applications and Windows with **CPU**. Open **Memory** to see how much RAM is available. You can also show the busiest apps, with related processes grouped by name.
-
-![The CPU panel splits processor load into user and system time](.github/live-cpu.png)
-
-![Memory usage, available RAM and the past minute of activity](.github/live-memory.png)
 
 </details>
 
@@ -36,8 +28,6 @@ Compare time spent in applications and Windows with **CPU**. Open **Memory** to 
 
 **Network** overlays both directions on one chart by default. Check the gateway ping and the totals for the current interface below it.
 
-![Upload and download rates over the past minute, with gateway latency and traffic totals](.github/live-network.png)
-
 </details>
 
 <details>
@@ -45,13 +35,7 @@ Compare time spent in applications and Windows with **CPU**. Open **Memory** to 
 
 **GPU** shows how much video memory is in use and how close the card is to its slowdown temperature.
 
-![GPU activity, VRAM, clock speed, fan and temperature](.github/live-gpu.png)
-
 Use **Sensors** for clocks and temperatures, then **Power** for CPU and GPU wattage. Readings depend on the hardware and drivers.
-
-![Sensor readings and GPU temperature history](.github/live-sensors.png)
-
-![CPU and GPU power draw on a desktop computer](.github/live-power.png)
 
 </details>
 
@@ -61,20 +45,14 @@ Open **Settings** > **Alerts**. Pick a preset or choose **Add an alert**, set a 
 
 You can keep up to 12 independent rules. Each one sends a single notification and resets when the condition clears.
 
-![One saved disk space alert and three optional presets in Tars Settings](.github/live-alerts.png)
-
 ## Check the next rain before heading out
 
 Enable **Weather** and open its panel. Tars can use Windows location, fixed coordinates or up to five favorite cities. The taskbar shows the next likely rain beside the temperature. [How Tars uses your location](GUIDE.md#privacy-and-weather)
 
-![Forecast with the next rain, wind gusts, UV index, daily lows and highs, and sunrise](.github/live-weather.png)
-
 <details>
 <summary>Look up sunset and the phase of the moon</summary>
 
-In **Astronomy**, follow the two markers on the solar path to see when the sun rises and sets. The panel also shows the moon phase and the length of the night.
-
-![Moon illumination, the solar path and the length of the night](.github/live-astronomy.png)
+Open **Astronomy** to see how long the day lasts. The warm part of the curve shows daylight. The two horizon icons mark sunrise and sunset, with the local time beneath each one.
 
 </details>
 

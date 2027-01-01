@@ -89,7 +89,8 @@ pub fn plot(s:&Surface,c:&Theme,h:&History,plot:Plot,seconds:u64,x:f32,y:f32,w:f
         }
         let line=if second{c.secondary()}else{primary};
         let zones=if !(mini&&matches!(plot,Plot::Module(CPU)))&&!duplex&&c.colors&&!matches!(plot,Plot::Module(SENSOR)){
-            Some((bottom-0.33*work,bottom-0.70*work,c.amber,c.red))
+            let boundary=|max:f64|bottom-((max+0.5)/100.)as f32*work;
+            Some((boundary(LOAD_GREEN_MAX),boundary(LOAD_AMBER_MAX),c.amber,c.red))
         }else{None};
         s.trace(&points,bottom,line,if mini{0.20}else{0.115},weight,zones);
         if let Some((x,y))=high{
@@ -223,9 +224,9 @@ pub fn strip(s:&Surface,c:&Theme,l:&Layout,p:&Prefs,f:&Frame,h:&History,online:&
                                 text(&extra,47.,-lh,54.,lh,alert,10.5,Right);
                             }
                             if both{
-                                let short=if let Some(t)=v.rain_time(p){if t.contains(' ' )&&t.split_whitespace().count()>2{t}else{note.clone()}}else{note.clone()};
-                                text(&short,2.,-1.,66.,lh,normal,10.,Center);
-                                text(&format!("UV {uv}"),68.,-1.,33.,lh,normal,10.5,Right);
+                                let short=note.replace(". "," ");
+                                text(&short,0.,-1.,72.,lh,normal,if short.chars().count()>13{9.5}else{10.},Center);
+                                text(&format!("UV {uv}"),72.,-1.,30.,lh,normal,10.5,Right);
                             }else{
                                 text(&note,1.,-1.,w-2.,lh,normal,if note.chars().count()>13{10.}else{11.},Center);
                             }

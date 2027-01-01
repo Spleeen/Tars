@@ -139,8 +139,7 @@ impl Panel<'_>{
                         }
                     }
                     let x=20.+ww*col as f32;col+=1;
-                    let display=if p.on(Language){hour.to_string()}else{format!("{} h",hour[..2].parse::<u8>().unwrap_or(0))};
-                    s.label(&display,x,y+7.,ww,20.,c.muted,12.,Center,true);
+                    s.label(hour,x,y+7.,ww,20.,c.muted,12.,Center,true);
                     icon(x+ww/2.,y+41.,v.hourly_codes.get(i).copied().unwrap_or(3),night(hour));
                     s.label(&degrees(p,*temp),x,y+57.,ww,24.,c.ink,14.,Center,true);
                 }
@@ -170,32 +169,61 @@ impl Panel<'_>{
                     self.head(p.t("Soleil","Sun"),"—");return
                 };
                 if b<=a{return;}
-                let (rise,set)=(p.t("Lever","Sunrise"),p.t("Coucher","Sunset"));
-                let (title,time)=if t<a{(rise,&v.sunrise)}
-                    else if t<b{(set,&v.sunset)}
-                    else{(p.t("Lever demain","Sunrise tomorrow"),&v.tomorrow_sunrise)};
-                let uv=if v.uv<0.{String::new()}else{format!("UV max  {:.0}",v.uv)};
-                self.head(title,&uv);
-                s.label(time,20.,y+29.,w,35.,c.ink,26.,Left,true);
+                let dark=night(at);
+                let next=if t<a{&v.sunrise}else if t<b{&v.sunset}else{&v.tomorrow_sunrise};
+                let moon=c.secondary();
+                let (phase,ink)=if dark{(p.t("Nuit","Night"),moon)}else{(p.t("Jour","Day"),c.amber)};
+                let dial=|x:f32,cy:f32,r:f32,is_night:bool|{
+                    if is_night{
+                        s.dot(x,cy,r,moon);s.dot(x+r*0.42,cy-r*0.35,r*0.88,c.card);
+                        s.dot(x+r*0.66,cy-r*0.6,r*0.14,moon);
+                    }else{
+                        s.dot(x,cy,r*0.62,c.amber);
+                        for i in 0..8{let m=i as f32*std::f32::consts::FRAC_PI_4;
+                            s.dot(x+m.cos()*r,cy+m.sin()*r,r*0.12,c.amber);}
+                    }
+                };
+                dial(33.,y+28.,11.5,dark);
+                s.label(phase,55.,y+6.,w-103.,25.,c.ink,18.,Left,true);
+                if minutes(next).is_some(){
+                    s.label(&format!("{} {next}",p.t("Jusqu’à","Until")),55.,y+29.,w-103.,18.,c.muted,12.,Left,false);
+                }
+                if v.uv>=0.{s.label(&format!("UV max  {:.0}",v.uv),20.+w-82.,y+11.,82.,24.,c.muted,12.,Right,true);}
                 let arc=|m:f32|{
                     let q=if m<a{(m-a)/a.max(1.)*0.5}else if m>b{1.+(m-b)/(1440.-b)*0.5}else{(m-a)/(b-a)};
                     (20.+w*m/1440.,y+95.-26.*(q*std::f32::consts::PI).sin())
                 };
-                let pts:Vec<_>=(0..=96).map(|i|arc(i as f32*15.)).collect();
-                s.fill(20.,y+95.,w,1.,c.track,0.);
-                s.trace(&pts,y+95.,c.muted,0.06,2.5,None);
-                let (x,cy)=arc(t);s.dot(x,cy,6.,c.card);s.dot(x,cy,4.6,if night(at){c.muted}else{c.amber});
-                let marks=solar_labels(arc(a).0,arc(b).0,w);
-                for ((m,name,time),cx) in [(a,rise,&v.sunrise),(b,set,&v.sunset)].into_iter().zip(marks){
-                    let x=arc(m).0;
-                    s.trace(&[(x,y+99.),(x,y+109.),(cx,y+119.)],y+119.,c.amber,0.,1.,None);
-                    s.dot(x,y+95.,3.,c.amber);
-                    s.label(&format!("{name}  {time}"),cx-52.,y+120.,104.,24.,c.ink,12.5,Center,true);
+                let horizon=y+95.;
+                s.fill(20.,horizon,w,1.,c.track,0.);
+                for (start,end,color) in [(0.,a,moon),(a,b,c.amber),(b,1440.,moon)]{
+                    let n=(((end-start)/15.).ceil()as usize).max(4);
+                    let pts:Vec<_>=(0..=n).map(|i|arc(start+(end-start)*i as f32/n as f32)).collect();
+                    s.trace(&pts,horizon,color,0.12,2.4,None);
                 }
-                let span=|n:f32|format!("{} h {:02}",n as i32/60,n as i32%60);
-                s.label(&format!("{}  {}",p.t("Jour","Day"),span(b-a)),20.,y+151.,w*0.5,24.,c.muted,13.,Left,false);
-                if let Some(next)=minutes(&v.tomorrow_sunrise){
-                    s.label(&format!("{}  {}",p.t("Nuit","Night"),span(1440.-b+next)),20.+w*0.5,y+151.,w*0.5,24.,c.muted,13.,Right,false);
+                let marks=solar_labels(arc(a).0,arc(b).0,w);
+                for ((m,up,time),cx) in [(a,true,&v.sunrise),(b,false,&v.sunset)].into_iter().zip(marks){
+                    let x=arc(m).0;
+                    s.trace(&[(x,horizon+4.),(x,horizon+11.),(cx,horizon+24.)],horizon+24.,c.muted,0.,1.,None);
+                    s.dot(x,horizon,3.,c.amber);
+                    let (u,h)=(cx-23.,y+136.);
+                    s.dot(u,h,5.5,c.amber);s.fill(u-6.,h,12.,6.,c.card,0.);
+                    s.fill(u-9.,h,18.,1.5,c.amber,0.75);
+                    let dir=if up{-1.}else{1.};let yy=h-10.;
+                    s.trace(&[(u-2.8,yy-dir),(u,yy+dir*1.6),(u+2.8,yy-dir)],yy,c.amber,0.,1.5,None);
+                    s.label(time,cx-8.,y+121.,48.,23.,c.ink,14.,Left,true);
+                }
+                let (x,cy)=arc(t);
+                s.dot(x,cy,6.4,c.card);s.dot(x,cy,4.7,ink);
+                let day=(b-a) as u32;
+                let night=minutes(&v.tomorrow_sunrise).map(|r|(1440.-b+r)as u32);
+                if let Some(duration)=night{
+                    let split=w*day as f32/(day+duration)as f32;
+                    s.fill(20.,y+150.,(split-1.).max(0.),3.,c.amber,1.5);
+                    s.fill(20.+split+1.,y+150.,(w-split-1.).max(0.),3.,moon,1.5);
+                }
+                s.label(&format!("{}  {}",p.t("Jour","Day"),solar_duration(day)),20.,y+156.,w*0.5,23.,c.ink,12.5,Left,true);
+                if let Some(n)=night{
+                    s.label(&format!("{}  {}",p.t("Nuit","Night"),solar_duration(n)),20.+w*0.5,y+156.,w*0.5,23.,c.ink,12.5,Right,true);
                 }
             }
             _=>{}
@@ -203,6 +231,7 @@ impl Panel<'_>{
     }
 }
 // Garder les deux repères lisibles même lorsque le jour ne dure que quelques heures.
+fn solar_duration(minutes:u32)->String{format!("{:02}:{:02}",minutes/60,minutes%60)}
 fn solar_labels(rise:f32,set:f32,width:f32)->[f32;2]{
     let first=20.+52.;
     let last=20.+width-52.;
@@ -221,6 +250,11 @@ fn weekday(y:i32,m:i32,d:i32)->i32{
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]fn solar_clock_uses_two_digits(){
+        assert_eq!(solar_duration(525),"08:45");
+        assert_eq!(solar_duration(915),"15:15");
+        assert_eq!(solar_duration(5),"00:05");
+    }
     #[test]fn solar_events_stay_on_the_chart(){
         assert_eq!(solar_labels(120.,240.,300.),[120.,240.]);
         for w in [276.,300.]{for (rise,set) in [(21.,33.),(160.,161.),(w,w+18.),(20.,w+20.)]{

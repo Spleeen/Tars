@@ -6,6 +6,20 @@ use windows_numerics::Vector2;
 use windows_sys::Win32::UI::Accessibility::HIGHCONTRASTW;
 use windows_sys::Win32::{Foundation::*,Graphics::Gdi::*,UI::WindowsAndMessaging::*};
 pub type Color=u32;
+// Les seuils suivent le pourcentage arrondi affiché dans les panneaux et la barre.
+pub const LOAD_GREEN_MAX:f64=33.;
+pub const LOAD_AMBER_MAX:f64=80.;
+#[test]fn load_color_follows_the_displayed_percentage(){
+    for dark in [true,false]{
+        let mut c=Theme::new(&Prefs::default(),dark);
+        c.colors=true;
+        for (v,expected) in [(33.,c.green),(34.,c.amber),(70.,c.amber),(80.,c.amber),
+            (80.4,c.amber),(80.5,c.amber),(80.6,c.red),(81.,c.red),(100.,c.red)]{
+            assert_eq!(c.status(v),expected,"{v}");
+        }
+        c.colors=false;assert_eq!(c.status(99.),c.blue);
+    }
+}
 pub fn mix(a:Color,b:Color,amount:u32)->Color{
     let part=|n:u32|(((a>>n)&255)*(100-amount)+((b>>n)&255)*amount)/100;
     part(16)<<16|part(8)<<8|part(0)
@@ -47,7 +61,7 @@ impl Theme{
         v
     }
     pub fn secondary(&self)->u32{if self.blue==self.ink{self.muted}else if self.dark{0xc3acff}else{0x7044bd}}
-    pub fn status(&self,v:f64)->Color{if !self.colors{self.blue}else if v<0.{self.muted}else if v>=70.{self.red}else if v>33.{self.amber}else{self.green}}
+    pub fn status(&self,v:f64)->Color{if !self.colors{self.blue}else if v<0.{self.muted}else if v.round_ties_even()>LOAD_AMBER_MAX{self.red}else if v.round_ties_even()>LOAD_GREEN_MAX{self.amber}else{self.green}}
     pub fn heat(&self,f:&Frame)->Color{
         let limit=if f.limit>0.{f.limit}else{95.};
         let target=if f.gpu_target>0.{f.gpu_target}else{limit-15.};

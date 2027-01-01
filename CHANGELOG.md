@@ -1,5 +1,11 @@
 # Release notes
 
+## 3.7.0.0 - 01/01/2027
+
+- Follow the daylight and night sections of the solar path. Sunrise and sunset have their own icons at the horizon, and the marker shows the latest local forecast time.
+- Read rain forecasts, hourly temperatures, solar events and daylight and night durations in the same HH:MM format in French and English.
+- Keep 80% amber. Load and capacity indicators turn red only above 80%, independently of temperature limits and custom alerts.
+
 ## 3.6.1.0 - 01/01/2027
 
 - Read sunrise and sunset at the two points where the solar curve crosses the horizon in Weather and Astronomy.

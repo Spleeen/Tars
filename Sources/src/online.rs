@@ -174,7 +174,9 @@ impl Weather{
         let next=&self.next_rain;
         let day=next.get(..10)?;
         let h=next.get(11..13)?.parse::<u8>().ok()?;if h>23{return None;}
-        let hour=if p.on(Language){format!("{h:02}:00")}else{format!("{h} h")};
+        let minute=next.get(14..16)?.parse::<u8>().ok()?;
+        if minute>=60{return None;}
+        let hour=format!("{h:02}:{minute:02}");
         if Some(day)==self.at.get(..10){Some(hour)}
         else{Some(format!("{} {hour}",day_short(p,next)))}
     }
@@ -235,8 +237,10 @@ mod tests{
         let raw=r#"{"current":{"time":"2027-01-01T22:15","temperature_2m":1,"apparent_temperature":1,"precipitation":0,"cloud_cover":30,"wind_speed_10m":0,"relative_humidity_2m":67},"daily":{"time":[]},"hourly":{"time":["2027-01-01T22:00","2027-01-01T23:00","2027-01-02T00:00","2027-01-02T01:00"],"temperature_2m":[1,1,1,1],"cloud_cover":[30,50,80,100],"rain":[1,1,0,0],"showers":[0,null,0,1],"precipitation_probability":[80,10,90,65]}}"#;
         let mut v=parse(raw,"".into()).unwrap();
         let p=Prefs::default();
-        assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie sam. 1 h"));
-        v.next_rain="2027-01-01T23:00".into();assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie 23 h"));
+        assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie sam. 01:00"));
+        v.next_rain="2027-01-01T23:00".into();assert_eq!(v.rain_label(&p).as_deref(),Some("Pluie 23:00"));
+        v.next_rain="2027-01-01T07:05".into();assert_eq!(v.rain_time(&p).as_deref(),Some("07:05"));
+        v.next_rain="2027-01-01T07:60".into();assert!(v.rain_time(&p).is_none());
         assert_eq!(day_short(&p,"2027-00-01"),"—");
     }
     #[test]fn renewal_never_triggers_a_location_lookup(){
